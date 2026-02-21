@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app/theme.dart'; // Import the new theme
 
 void main() {
   runApp(const MyApp());
@@ -10,12 +11,9 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      title: 'MoPOS', // Updated title
+      theme: NexusTheme.themeData, // Applied the custom theme
+      home: const MyHomePage(title: 'MoPOS Home Page'),
     );
   }
 }
