@@ -1,0 +1,63 @@
+name: nexus_pos
+description: Nexus POS - Offline-first tablet POS for Saudi retail
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Local database (Drift / SQLite)
+  drift: ^2.26.0
+  drift_flutter: ^0.2.4
+  sqlite3_flutter_libs: ^0.5.28
+
+  # Cloud backend
+  supabase_flutter: ^2.8.4
+
+  # State management
+  flutter_riverpod: ^2.6.1
+  riverpod_annotation: ^2.3.5
+
+  # Navigation
+  go_router: ^15.1.3
+
+  # Barcode scanner
+  mobile_scanner: ^5.2.3
+
+  # PDF & printing
+  pdf: ^3.11.1
+  printing: ^5.13.2
+
+  # Network
+  connectivity_plus: ^6.1.0
+
+  # Security
+  flutter_secure_storage: ^9.2.2
+  crypto: ^3.0.6
+
+  # Utilities
+  flutter_dotenv: ^5.2.1
+  path_provider: ^2.1.5
+  path: ^1.9.0
+  uuid: ^4.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+  # Code generation
+  build_runner: ^2.4.9
+  drift_dev: 2.26.0
+  riverpod_generator: ^2.4.3
+  riverpod_lint: ^2.4.0
+  custom_lint: ^0.7.6
+
+flutter:
+  uses-material-design: true
+  assets:
+    - .env
