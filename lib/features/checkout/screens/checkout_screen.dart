@@ -285,8 +285,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                 icon: Icons.payments_rounded,
                 label: 'Cash',
                 isSelected: _selectedPaymentMethod == 'cash',
-                onTap: () =>
-                    setState(() => _selectedPaymentMethod = 'cash'),
+                onTap: () => setState(() => _selectedPaymentMethod = 'cash'),
               ),
             ),
             const SizedBox(width: 14),
@@ -295,8 +294,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                 icon: Icons.credit_card_rounded,
                 label: 'Card',
                 isSelected: _selectedPaymentMethod == 'card',
-                onTap: () =>
-                    setState(() => _selectedPaymentMethod = 'card'),
+                onTap: () => setState(() => _selectedPaymentMethod = 'card'),
               ),
             ),
           ],

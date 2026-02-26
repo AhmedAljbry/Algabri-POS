@@ -59,6 +59,7 @@ class _CardPaymentState extends State<CardPayment>
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: NexusTheme.surfaceWhite.withValues(alpha: 0.85),
@@ -107,8 +108,7 @@ class _CardPaymentState extends State<CardPayment>
                 height: 36,
                 child: CircularProgressIndicator(
                   strokeWidth: 3,
-                  valueColor:
-                      AlwaysStoppedAnimation(NexusTheme.primaryBlue),
+                  valueColor: AlwaysStoppedAnimation(NexusTheme.primaryBlue),
                 ),
               ),
             ),
