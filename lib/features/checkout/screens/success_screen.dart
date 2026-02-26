@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
+import '../providers/checkout_provider.dart';
 
-class SuccessScreen extends StatefulWidget {
+class SuccessScreen extends ConsumerStatefulWidget {
   const SuccessScreen({super.key});
 
   @override
-  State<SuccessScreen> createState() => _SuccessScreenState();
+  ConsumerState<SuccessScreen> createState() => _SuccessScreenState();
 }
 
-class _SuccessScreenState extends State<SuccessScreen>
+class _SuccessScreenState extends ConsumerState<SuccessScreen>
     with TickerProviderStateMixin {
   late AnimationController _checkController;
   late AnimationController _contentController;
@@ -62,6 +64,16 @@ class _SuccessScreenState extends State<SuccessScreen>
 
   @override
   Widget build(BuildContext context) {
+    final checkoutState = ref.watch(checkoutProvider);
+    final order = checkoutState.createdOrder;
+
+    final totalText = order != null
+        ? 'Total: ${order.total.toStringAsFixed(2)} SAR'
+        : 'Sale Complete';
+    final invoiceText = order != null
+        ? 'Invoice: ${order.invoiceNumber}'
+        : '';
+
     return Scaffold(
       backgroundColor: NexusTheme.backgroundOffWhite,
       body: Stack(
@@ -158,24 +170,26 @@ class _SuccessScreenState extends State<SuccessScreen>
                           ),
                         ),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Total: 36.23 SAR',
-                          style: TextStyle(
+                        Text(
+                          totalText,
+                          style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                             color: NexusTheme.primaryBlue,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Invoice: INV-20260221-001',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: NexusTheme.textSecondary
-                                .withValues(alpha: 0.6),
-                            fontWeight: FontWeight.w500,
+                        if (invoiceText.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            invoiceText,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: NexusTheme.textSecondary
+                                  .withValues(alpha: 0.6),
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
+                        ],
                         const SizedBox(height: 40),
 
                         // Share Receipt button
@@ -241,7 +255,10 @@ class _SuccessScreenState extends State<SuccessScreen>
                               ],
                             ),
                             child: ElevatedButton.icon(
-                              onPressed: () => context.go('/pos'),
+                              onPressed: () {
+                                ref.read(checkoutProvider.notifier).reset();
+                                context.go('/pos');
+                              },
                               icon: const Icon(
                                   Icons.add_shopping_cart_rounded,
                                   size: 20),

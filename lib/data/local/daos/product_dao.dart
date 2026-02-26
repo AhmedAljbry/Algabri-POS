@@ -1,0 +1,69 @@
+import 'package:drift/drift.dart';
+
+import '../database.dart';
+import '../tables/products_table.dart';
+
+part 'product_dao.g.dart';
+
+@DriftAccessor(tables: [Products])
+class ProductDao extends DatabaseAccessor<AppDatabase>
+    with _$ProductDaoMixin {
+  ProductDao(super.db);
+
+  Stream<List<ProductRow>> watchAllActive() {
+    return (select(products)
+          ..where((p) => p.isDeleted.equals(false))
+          ..orderBy([(p) => OrderingTerm.asc(p.name)]))
+        .watch();
+  }
+
+  Future<List<ProductRow>> getAllActive() {
+    return (select(products)
+          ..where((p) => p.isDeleted.equals(false))
+          ..orderBy([(p) => OrderingTerm.asc(p.name)]))
+        .get();
+  }
+
+  Future<ProductRow?> getById(String id) {
+    return (select(products)..where((p) => p.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  Future<void> insertProduct(ProductsCompanion product) {
+    return into(products).insert(product);
+  }
+
+  Future<void> updateProduct(ProductsCompanion product) {
+    return (update(products)..where((p) => p.id.equals(product.id.value)))
+        .write(product);
+  }
+
+  Future<void> softDelete(String id) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return (update(products)..where((p) => p.id.equals(id))).write(
+      ProductsCompanion(
+        isDeleted: const Value(true),
+        isSynced: const Value(false),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  Future<void> decrementStock(String productId, int amount) {
+    return customUpdate(
+      'UPDATE products SET stock_qty = MAX(stock_qty - ?, 0), '
+      'is_synced = 0, updated_at = ? WHERE id = ?',
+      variables: [
+        Variable.withInt(amount),
+        Variable.withInt(DateTime.now().millisecondsSinceEpoch),
+        Variable.withString(productId),
+      ],
+      updates: {products},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  Future<List<ProductRow>> getUnsyncedProducts() {
+    return (select(products)..where((p) => p.isSynced.equals(false))).get();
+  }
+}

@@ -1,19 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../app/app_startup.dart';
 import '../../../app/theme.dart';
+import '../../../data/local/database_provider.dart';
 import '../../../shared/widgets/sync_indicator.dart';
+import '../../auth/providers/auth_provider.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen>
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
+
+  String _storeName = '';
+  String _vatNumber = '';
+  List<_CashierInfo> _cashiers = [];
+  bool _isLoading = true;
 
   @override
   void initState() {
@@ -27,6 +37,26 @@ class _SettingsScreenState extends State<SettingsScreen>
       curve: Curves.easeOut,
     );
     _fadeController.forward();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final settingsRepo = ref.read(settingsRepositoryProvider);
+    final authRepo = ref.read(authRepositoryProvider);
+
+    final storeName = await settingsRepo.getStoreName();
+    final vatNumber = await settingsRepo.getVatNumber();
+    final cashiers = await authRepo.getActiveCashiers();
+
+    if (!mounted) return;
+    setState(() {
+      _storeName = storeName;
+      _vatNumber = vatNumber;
+      _cashiers = cashiers
+          .map((c) => _CashierInfo(id: c.id, name: c.name, isActive: c.isActive))
+          .toList();
+      _isLoading = false;
+    });
   }
 
   @override
@@ -35,18 +65,183 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.dispose();
   }
 
-  void _showSnackBar(String message) {
+  void _showSnackBar(String message, {Color? color}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: color,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
 
+  Future<void> _editStoreName() async {
+    final controller = TextEditingController(text: _storeName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Store Name'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Enter store name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && result.isNotEmpty) {
+      await ref.read(settingsRepositoryProvider).setStoreName(result);
+      setState(() => _storeName = result);
+      _showSnackBar('Store name updated', color: NexusTheme.accentGreen);
+    }
+  }
+
+  Future<void> _editVatNumber() async {
+    final controller = TextEditingController(text: _vatNumber);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('VAT Number'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(hintText: 'Enter VAT number'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && result.isNotEmpty) {
+      await ref.read(settingsRepositoryProvider).setVatNumber(result);
+      setState(() => _vatNumber = result);
+      _showSnackBar('VAT number updated', color: NexusTheme.accentGreen);
+    }
+  }
+
+  Future<void> _addCashier() async {
+    final nameController = TextEditingController();
+    final pinController = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add Cashier'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                hintText: 'Enter cashier name',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pinController,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'PIN',
+                hintText: '4-digit PIN',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    if (result == true) {
+      final name = nameController.text.trim();
+      final pin = pinController.text.trim();
+      if (name.isEmpty || pin.length != 4) {
+        _showSnackBar('Name required and PIN must be 4 digits',
+            color: NexusTheme.errorRed);
+        return;
+      }
+      try {
+        await ref.read(authRepositoryProvider).createCashier(name, pin);
+        _showSnackBar('Cashier "$name" created',
+            color: NexusTheme.accentGreen);
+        _loadSettings();
+      } catch (e) {
+        _showSnackBar('Error: $e', color: NexusTheme.errorRed);
+      }
+    }
+  }
+
+  Future<void> _resetDemo() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset Demo Data'),
+        content: const Text(
+            'This will delete all data and re-seed with demo products and cashiers. Are you sure?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset',
+                style: TextStyle(color: NexusTheme.errorRed)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      try {
+        final demoService = ref.read(demoServiceProvider);
+        await demoService.resetDemo();
+        if (!mounted) return;
+        _showSnackBar('Demo data reset successfully',
+            color: NexusTheme.accentGreen);
+        _loadSettings();
+      } catch (e) {
+        _showSnackBar('Error: $e', color: NexusTheme.errorRed);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authProvider);
+
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SingleChildScrollView(
@@ -69,7 +264,8 @@ class _SettingsScreenState extends State<SettingsScreen>
               'Manage your store',
               style: TextStyle(
                 fontSize: 14,
-                color: NexusTheme.textSecondary.withValues(alpha: 0.6),
+                color:
+                    NexusTheme.textSecondary.withValues(alpha: 0.6),
                 fontWeight: FontWeight.w400,
               ),
             ),
@@ -88,15 +284,19 @@ class _SettingsScreenState extends State<SettingsScreen>
                         icon: Icons.person_rounded,
                         children: [
                           _buildTile(
-                            icon: Icons.email_outlined,
-                            title: 'Email',
-                            subtitle: 'owner@store.com',
+                            icon: Icons.person_outline_rounded,
+                            title: 'Current User',
+                            subtitle: authState.currentCashierName ??
+                                'Not logged in',
                           ),
                           _buildTile(
                             icon: Icons.logout_rounded,
                             title: 'Logout',
                             iconColor: NexusTheme.errorRed,
-                            onTap: () => _showSnackBar('Logout coming soon'),
+                            onTap: () {
+                              ref.read(authProvider.notifier).logout();
+                              context.go('/login');
+                            },
                           ),
                         ],
                       ),
@@ -106,14 +306,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                         title: 'Cashier Profiles',
                         icon: Icons.group_rounded,
                         children: [
-                          _buildCashierTile('Ahmed', true),
-                          _buildCashierTile('Sara', true),
+                          ..._cashiers.map((cashier) =>
+                              _buildCashierTile(
+                                  cashier.name, cashier.isActive)),
                           _buildTile(
                             icon: Icons.person_add_rounded,
                             title: 'Add Cashier',
                             iconColor: NexusTheme.primaryBlue,
-                            onTap: () =>
-                                _showSnackBar('Cashier management coming soon'),
+                            onTap: _addCashier,
                           ),
                         ],
                       ),
@@ -131,8 +331,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                               size: 20,
                               color: NexusTheme.textSecondary,
                             ),
-                            onTap: () =>
-                                _showSnackBar('PIN change coming soon'),
+                            onTap: () => _showSnackBar(
+                                'PIN change coming soon'),
                           ),
                         ],
                       ),
@@ -152,23 +352,23 @@ class _SettingsScreenState extends State<SettingsScreen>
                           _buildTile(
                             icon: Icons.storefront_rounded,
                             title: 'Store Name',
-                            subtitle: 'My Retail Store',
-                            onTap: () =>
-                                _showSnackBar('Store editing coming soon'),
+                            subtitle: _storeName,
+                            onTap: _editStoreName,
                           ),
                           _buildTile(
                             icon: Icons.location_on_outlined,
                             title: 'Address',
                             subtitle: 'Riyadh, Saudi Arabia',
-                            onTap: () =>
-                                _showSnackBar('Address editing coming soon'),
+                            onTap: () => _showSnackBar(
+                                'Address editing coming soon'),
                           ),
                           _buildTile(
                             icon: Icons.receipt_outlined,
                             title: 'VAT Number',
-                            subtitle: '300000000000003',
-                            onTap: () =>
-                                _showSnackBar('VAT editing coming soon'),
+                            subtitle: _vatNumber.isEmpty
+                                ? 'Not set'
+                                : _vatNumber,
+                            onTap: _editVatNumber,
                           ),
                         ],
                       ),
@@ -194,7 +394,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                               decoration: BoxDecoration(
                                 color: NexusTheme.accentGreen
                                     .withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius:
+                                    BorderRadius.circular(8),
                               ),
                               child: const Text(
                                 '0',
@@ -209,13 +410,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                           _buildTile(
                             icon: Icons.schedule_rounded,
                             title: 'Last Synced',
-                            subtitle: 'Feb 21, 2026, 2:30 PM',
+                            subtitle: 'N/A',
                           ),
                           _buildActionTile(
                             label: 'Sync Now',
                             icon: Icons.sync_rounded,
                             color: NexusTheme.primaryBlue,
-                            onTap: () => _showSnackBar('Sync coming soon'),
+                            onTap: () =>
+                                _showSnackBar('Sync coming soon'),
                           ),
                         ],
                       ),
@@ -229,15 +431,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                             icon: Icons.refresh_rounded,
                             title: 'Reset Demo Data',
                             iconColor: NexusTheme.warningAmber,
-                            onTap: () =>
-                                _showSnackBar('Demo reset coming soon'),
+                            onTap: _resetDemo,
                           ),
                           _buildTile(
                             icon: Icons.exit_to_app_rounded,
                             title: 'Exit Demo',
                             iconColor: NexusTheme.errorRed,
-                            onTap: () =>
-                                _showSnackBar('Exit demo coming soon'),
+                            onTap: () {
+                              ref
+                                  .read(authProvider.notifier)
+                                  .logout();
+                              context.go('/login');
+                            },
                           ),
                         ],
                       ),
@@ -301,13 +506,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: NexusTheme.primaryBlue.withValues(alpha: 0.06),
+                    color: NexusTheme.primaryBlue
+                        .withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     icon,
                     size: 18,
-                    color: NexusTheme.primaryBlue.withValues(alpha: 0.6),
+                    color: NexusTheme.primaryBlue
+                        .withValues(alpha: 0.6),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -343,7 +550,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+              horizontal: 20, vertical: 12),
           child: Row(
             children: [
               Icon(
@@ -392,7 +600,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       icon: Icons.person_outline_rounded,
       title: name,
       trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(
+            horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: isActive
               ? NexusTheme.accentGreen.withValues(alpha: 0.08)
@@ -404,13 +613,13 @@ class _SettingsScreenState extends State<SettingsScreen>
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color:
-                isActive ? NexusTheme.accentGreen : NexusTheme.textSecondary,
+            color: isActive
+                ? NexusTheme.accentGreen
+                : NexusTheme.textSecondary,
             letterSpacing: 0.3,
           ),
         ),
       ),
-      onTap: () => _showSnackBar('Cashier editing coming soon'),
     );
   }
 
@@ -446,4 +655,15 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
   }
+}
+
+class _CashierInfo {
+  final String id;
+  final String name;
+  final bool isActive;
+  const _CashierInfo({
+    required this.id,
+    required this.name,
+    required this.isActive,
+  });
 }

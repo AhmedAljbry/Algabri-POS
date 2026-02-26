@@ -1,26 +1,29 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/models/product_model.dart';
+import '../../../data/local/database_provider.dart';
 
-class ProductFormScreen extends StatefulWidget {
+class ProductFormScreen extends ConsumerStatefulWidget {
   final Product? product;
 
   const ProductFormScreen({super.key, this.product});
 
   @override
-  State<ProductFormScreen> createState() => _ProductFormScreenState();
+  ConsumerState<ProductFormScreen> createState() => _ProductFormScreenState();
 }
 
-class _ProductFormScreenState extends State<ProductFormScreen> {
+class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   late TextEditingController _nameController;
   late TextEditingController _barcodeController;
   late TextEditingController _priceController;
   late TextEditingController _stockController;
   String _selectedCategory = 'Food';
+  bool _isSaving = false;
 
   bool get _isEditMode => widget.product != null;
 
@@ -47,6 +50,100 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _priceController.dispose();
     _stockController.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveProduct() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      _showError('Product name is required');
+      return;
+    }
+
+    final price = double.tryParse(_priceController.text.trim());
+    if (price == null || price <= 0) {
+      _showError('Please enter a valid price');
+      return;
+    }
+
+    final stock = int.tryParse(_stockController.text.trim());
+    if (stock == null || stock < 0) {
+      _showError('Please enter a valid stock quantity');
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    final product = Product(
+      id: widget.product?.id ?? '',
+      name: name,
+      barcode: _barcodeController.text.trim().isEmpty
+          ? null
+          : _barcodeController.text.trim(),
+      price: price,
+      category: _selectedCategory,
+      stockQty: stock,
+      imageFilename: widget.product?.imageFilename,
+    );
+
+    try {
+      final repo = ref.read(productRepositoryProvider);
+      if (_isEditMode) {
+        await repo.updateProduct(product);
+      } else {
+        await repo.createProduct(product);
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              _isEditMode ? 'Product updated' : 'Product created'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: NexusTheme.accentGreen,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      _showError(e.toString());
+    }
+  }
+
+  Future<void> _deleteProduct() async {
+    setState(() => _isSaving = true);
+    try {
+      await ref
+          .read(productRepositoryProvider)
+          .deleteProduct(widget.product!.id);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Product deleted'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: NexusTheme.errorRed,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      _showError(e.toString());
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: NexusTheme.errorRed,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   @override
@@ -173,7 +270,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           controller: _priceController,
                           hint: '0.00',
                           isRequired: true,
-                          keyboardType: const TextInputType.numberWithOptions(
+                          keyboardType:
+                              const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
                         ),
@@ -192,7 +290,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.02),
+                                color:
+                                    Colors.black.withValues(alpha: 0.02),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),
@@ -243,8 +342,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           onTap: () {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content:
-                                    const Text('Image picker coming soon'),
+                                content: const Text(
+                                    'Image picker coming soon'),
                                 behavior: SnackBarBehavior.floating,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -329,21 +428,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             ],
                           ),
                           child: ElevatedButton(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(_isEditMode
-                                      ? 'Product updated'
-                                      : 'Product created'),
-                                  behavior: SnackBarBehavior.floating,
-                                  backgroundColor: NexusTheme.accentGreen,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                            },
+                            onPressed: _isSaving ? null : _saveProduct,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.transparent,
                               foregroundColor: Colors.white,
@@ -352,14 +437,25 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                            child: Text(
-                              _isEditMode ? 'Update Product' : 'Save Product',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
+                            child: _isSaving
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    _isEditMode
+                                        ? 'Update Product'
+                                        : 'Save Product',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
                           ),
                         ),
                       ),
@@ -371,20 +467,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           width: double.infinity,
                           height: 48,
                           child: OutlinedButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: const Text('Product deleted'),
-                                  behavior: SnackBarBehavior.floating,
-                                  backgroundColor: NexusTheme.errorRed,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.delete_outline_rounded,
+                            onPressed: _isSaving ? null : _deleteProduct,
+                            icon: const Icon(
+                                Icons.delete_outline_rounded,
                                 size: 18),
                             label: const Text(
                               'Delete Product',
@@ -489,13 +574,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(
-                  color: NexusTheme.textSecondary.withValues(alpha: 0.12),
+                  color:
+                      NexusTheme.textSecondary.withValues(alpha: 0.12),
                 ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(
-                  color: NexusTheme.textSecondary.withValues(alpha: 0.12),
+                  color:
+                      NexusTheme.textSecondary.withValues(alpha: 0.12),
                 ),
               ),
               focusedBorder: OutlineInputBorder(

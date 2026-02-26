@@ -2,8 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
 
+class ChartItem {
+  final String name;
+  final int count;
+  const ChartItem(this.name, this.count);
+}
+
 class TopProductsChart extends StatefulWidget {
-  const TopProductsChart({super.key});
+  final List<ChartItem> products;
+
+  const TopProductsChart({super.key, this.products = const []});
 
   @override
   State<TopProductsChart> createState() => _TopProductsChartState();
@@ -12,15 +20,6 @@ class TopProductsChart extends StatefulWidget {
 class _TopProductsChartState extends State<TopProductsChart>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
-
-  // Hardcoded top 5 products
-  static const _products = [
-    _ChartItem('Coca-Cola 330ml', 45),
-    _ChartItem('Arabic Bread', 38),
-    _ChartItem('KitKat 4-Finger', 32),
-    _ChartItem('Aquafina Water 500ml', 28),
-    _ChartItem("Lay's Classic Chips", 22),
-  ];
 
   @override
   void initState() {
@@ -43,7 +42,83 @@ class _TopProductsChartState extends State<TopProductsChart>
 
   @override
   Widget build(BuildContext context) {
-    final maxValue = _products.first.count;
+    final products = widget.products;
+
+    if (products.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: NexusTheme.surfaceWhite,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: NexusTheme.textSecondary.withValues(alpha: 0.06),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: NexusTheme.primaryBlue.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.bar_chart_rounded,
+                    size: 20,
+                    color: NexusTheme.primaryBlue,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Top Products',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: NexusTheme.textPrimary,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    Text(
+                      'By units sold',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: NexusTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+            Center(
+              child: Text(
+                'No sales data yet',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: NexusTheme.textSecondary.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      );
+    }
+
+    final maxValue = products.first.count;
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -92,7 +167,7 @@ class _TopProductsChartState extends State<TopProductsChart>
                     ),
                   ),
                   Text(
-                    'By units sold today',
+                    'By units sold',
                     style: TextStyle(
                       fontSize: 12,
                       color: NexusTheme.textSecondary,
@@ -105,12 +180,13 @@ class _TopProductsChartState extends State<TopProductsChart>
           const SizedBox(height: 24),
 
           // Chart bars
-          ...List.generate(_products.length, (index) {
-            final item = _products[index];
-            final ratio = item.count / maxValue;
+          ...List.generate(products.length, (index) {
+            final item = products[index];
+            final ratio = maxValue > 0 ? item.count / maxValue : 0.0;
 
             // Stagger each bar animation
-            final barAnimation = Tween<double>(begin: 0, end: ratio).animate(
+            final barAnimation =
+                Tween<double>(begin: 0, end: ratio).animate(
               CurvedAnimation(
                 parent: _controller,
                 curve: Interval(
@@ -180,7 +256,8 @@ class _TopProductsChartState extends State<TopProductsChart>
                                       NexusTheme.primaryBlue,
                                     ],
                                   ),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius:
+                                      BorderRadius.circular(8),
                                   boxShadow: [
                                     BoxShadow(
                                       color: NexusTheme.primaryBlue
@@ -220,10 +297,4 @@ class _TopProductsChartState extends State<TopProductsChart>
       ),
     );
   }
-}
-
-class _ChartItem {
-  final String name;
-  final int count;
-  const _ChartItem(this.name, this.count);
 }

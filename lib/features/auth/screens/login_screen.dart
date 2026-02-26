@@ -1,18 +1,20 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
+import '../providers/auth_provider.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
+class _LoginScreenState extends ConsumerState<LoginScreen>
     with TickerProviderStateMixin {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -48,7 +50,8 @@ class _LoginScreenState extends State<LoginScreen>
       curve: Curves.easeOutCubic,
     ));
     _cardScaleAnimation = Tween<double>(begin: 0.95, end: 1.0).animate(
-      CurvedAnimation(parent: _slideController, curve: Curves.easeOutCubic),
+      CurvedAnimation(
+          parent: _slideController, curve: Curves.easeOutCubic),
     );
 
     _fadeController.forward();
@@ -208,14 +211,16 @@ class _LoginScreenState extends State<LoginScreen>
                     "Don't have an account? ",
                     style: TextStyle(
                       fontSize: 13,
-                      color: NexusTheme.textSecondary.withValues(alpha: 0.7),
+                      color: NexusTheme.textSecondary
+                          .withValues(alpha: 0.7),
                     ),
                   ),
                   GestureDetector(
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: const Text('Account creation coming soon'),
+                          content: const Text(
+                              'Account creation coming soon'),
                           behavior: SnackBarBehavior.floating,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -242,7 +247,8 @@ class _LoginScreenState extends State<LoginScreen>
                   Expanded(
                     child: Container(
                       height: 1,
-                      color: NexusTheme.textSecondary.withValues(alpha: 0.15),
+                      color: NexusTheme.textSecondary
+                          .withValues(alpha: 0.15),
                     ),
                   ),
                   Padding(
@@ -251,7 +257,8 @@ class _LoginScreenState extends State<LoginScreen>
                       'or',
                       style: TextStyle(
                         fontSize: 12,
-                        color: NexusTheme.textSecondary.withValues(alpha: 0.5),
+                        color: NexusTheme.textSecondary
+                            .withValues(alpha: 0.5),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -259,7 +266,8 @@ class _LoginScreenState extends State<LoginScreen>
                   Expanded(
                     child: Container(
                       height: 1,
-                      color: NexusTheme.textSecondary.withValues(alpha: 0.15),
+                      color: NexusTheme.textSecondary
+                          .withValues(alpha: 0.15),
                     ),
                   ),
                 ],
@@ -271,7 +279,10 @@ class _LoginScreenState extends State<LoginScreen>
                 label: 'Try Demo',
                 icon: Icons.play_circle_outline_rounded,
                 color: NexusTheme.accentGreen,
-                onPressed: () => context.go('/pos'),
+                onPressed: () {
+                  ref.read(authProvider.notifier).enterDemoMode();
+                  context.go('/pos');
+                },
               ),
             ],
           ),
@@ -299,7 +310,8 @@ class _LoginScreenState extends State<LoginScreen>
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: NexusTheme.primaryBlue.withValues(alpha: 0.3),
+                color:
+                    NexusTheme.primaryBlue.withValues(alpha: 0.3),
                 blurRadius: 16,
                 offset: const Offset(0, 6),
               ),
@@ -332,7 +344,8 @@ class _LoginScreenState extends State<LoginScreen>
           'Offline-First Point of Sale',
           style: TextStyle(
             fontSize: 13,
-            color: NexusTheme.textSecondary.withValues(alpha: 0.7),
+            color:
+                NexusTheme.textSecondary.withValues(alpha: 0.7),
             fontWeight: FontWeight.w400,
             letterSpacing: 0.5,
           ),
@@ -384,24 +397,27 @@ class _LoginScreenState extends State<LoginScreen>
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: TextStyle(
-                color: NexusTheme.textSecondary.withValues(alpha: 0.4),
+                color: NexusTheme.textSecondary
+                    .withValues(alpha: 0.4),
                 fontSize: 14,
               ),
               prefixIcon: Icon(
                 icon,
                 size: 20,
-                color: NexusTheme.textSecondary.withValues(alpha: 0.5),
+                color: NexusTheme.textSecondary
+                    .withValues(alpha: 0.5),
               ),
               suffixIcon: isPassword
                   ? GestureDetector(
-                      onTap: () => setState(
-                          () => _obscurePassword = !_obscurePassword),
+                      onTap: () => setState(() =>
+                          _obscurePassword = !_obscurePassword),
                       child: Icon(
                         _obscurePassword
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
                         size: 20,
-                        color: NexusTheme.textSecondary.withValues(alpha: 0.5),
+                        color: NexusTheme.textSecondary
+                            .withValues(alpha: 0.5),
                       ),
                     )
                   : null,
@@ -414,13 +430,15 @@ class _LoginScreenState extends State<LoginScreen>
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(
-                  color: NexusTheme.textSecondary.withValues(alpha: 0.12),
+                  color: NexusTheme.textSecondary
+                      .withValues(alpha: 0.12),
                 ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(
-                  color: NexusTheme.textSecondary.withValues(alpha: 0.12),
+                  color: NexusTheme.textSecondary
+                      .withValues(alpha: 0.12),
                 ),
               ),
               focusedBorder: OutlineInputBorder(
@@ -451,7 +469,8 @@ class _LoginScreenState extends State<LoginScreen>
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
-              color: NexusTheme.primaryBlue.withValues(alpha: 0.3),
+              color:
+                  NexusTheme.primaryBlue.withValues(alpha: 0.3),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),

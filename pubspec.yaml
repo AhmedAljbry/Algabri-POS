@@ -12,7 +12,7 @@ dependencies:
 
   # Local database (Drift / SQLite)
   drift: ^2.26.0
-  drift_flutter: ^0.2.4
+  drift_flutter: 0.2.4
   sqlite3_flutter_libs: ^0.5.28
 
   # Cloud backend

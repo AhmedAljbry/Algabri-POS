@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
-import '../../../core/dummy_data.dart';
 import '../../../core/models/order_model.dart';
+import '../providers/order_provider.dart';
 
-class OrderListScreen extends StatefulWidget {
+class OrderListScreen extends ConsumerStatefulWidget {
   const OrderListScreen({super.key});
 
   @override
-  State<OrderListScreen> createState() => _OrderListScreenState();
+  ConsumerState<OrderListScreen> createState() => _OrderListScreenState();
 }
 
-class _OrderListScreenState extends State<OrderListScreen>
+class _OrderListScreenState extends ConsumerState<OrderListScreen>
     with SingleTickerProviderStateMixin {
   String _selectedFilter = 'All';
   String _searchQuery = '';
@@ -42,17 +43,18 @@ class _OrderListScreenState extends State<OrderListScreen>
     super.dispose();
   }
 
-  List<Order> get _filteredOrders {
+  List<Order> _filterOrders(List<Order> allOrders) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    return dummyOrders.where((order) {
+    return allOrders.where((order) {
       // Date filter
       switch (_selectedFilter) {
         case 'Today':
           if (order.createdAt.isBefore(today)) return false;
         case 'This Week':
-          final weekStart = today.subtract(Duration(days: today.weekday - 1));
+          final weekStart =
+              today.subtract(Duration(days: today.weekday - 1));
           if (order.createdAt.isBefore(weekStart)) return false;
         case 'This Month':
           final monthStart = DateTime(now.year, now.month, 1);
@@ -71,187 +73,203 @@ class _OrderListScreenState extends State<OrderListScreen>
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredOrders;
+    final ordersAsync = ref.watch(ordersProvider);
 
     return FadeTransition(
       opacity: _fadeAnimation,
-      child: Column(
-        children: [
-          // Header
-          Container(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-            child: Row(
-              children: [
-                const Text(
-                  'Order History',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: NexusTheme.textPrimary,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: NexusTheme.primaryBlue.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${filtered.length}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: NexusTheme.primaryBlue,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                // Search
-                Container(
-                  width: 240,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: NexusTheme.surfaceWhite,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: NexusTheme.textSecondary.withValues(alpha: 0.1),
-                    ),
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    style: const TextStyle(
-                        fontSize: 13, color: NexusTheme.textPrimary),
-                    decoration: InputDecoration(
-                      hintText: 'Search by invoice...',
-                      hintStyle: TextStyle(
-                        color:
-                            NexusTheme.textSecondary.withValues(alpha: 0.4),
-                        fontSize: 13,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.search_rounded,
-                        size: 20,
-                        color:
-                            NexusTheme.textSecondary.withValues(alpha: 0.4),
-                      ),
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+      child: ordersAsync.when(
+        data: (orders) {
+          final filtered = _filterOrders(orders);
+          return Column(
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                child: Row(
+                  children: [
+                    const Text(
+                      'Order History',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: NexusTheme.textPrimary,
+                        letterSpacing: -0.5,
                       ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Filter chips
-          Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Row(
-              children: ['Today', 'This Week', 'This Month', 'All']
-                  .map((filter) {
-                final isSelected = _selectedFilter == filter;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: () => setState(() => _selectedFilter = filter),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutCubic,
+                    const SizedBox(width: 12),
+                    Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? NexusTheme.primaryBlue
-                            : NexusTheme.surfaceWhite,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? NexusTheme.primaryBlue
-                              : NexusTheme.textSecondary
-                                  .withValues(alpha: 0.12),
-                        ),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: NexusTheme.primaryBlue
-                                      .withValues(alpha: 0.25),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : null,
+                        color:
+                            NexusTheme.primaryBlue.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        filter,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: isSelected
-                              ? Colors.white
-                              : NexusTheme.textSecondary,
+                        '${filtered.length}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: NexusTheme.primaryBlue,
                         ),
                       ),
                     ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          // Orders list
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          size: 48,
+                    const Spacer(),
+                    // Search
+                    Container(
+                      width: 240,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: NexusTheme.surfaceWhite,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
                           color: NexusTheme.textSecondary
-                              .withValues(alpha: 0.3),
+                              .withValues(alpha: 0.1),
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No orders found',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                      ),
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (v) =>
+                            setState(() => _searchQuery = v),
+                        style: const TextStyle(
+                            fontSize: 13, color: NexusTheme.textPrimary),
+                        decoration: InputDecoration(
+                          hintText: 'Search by invoice...',
+                          hintStyle: TextStyle(
                             color: NexusTheme.textSecondary
-                                .withValues(alpha: 0.5),
+                                .withValues(alpha: 0.4),
+                            fontSize: 13,
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: NexusTheme.textSecondary
+                                .withValues(alpha: 0.4),
+                          ),
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final order = filtered[index];
-                      return _OrderTile(
-                        order: order,
-                        index: index,
-                        onTap: () =>
-                            context.go('/orders/${order.id}'),
-                      );
-                    },
-                  ),
-          ),
-        ],
+                  ],
+                ),
+              ),
+
+              // Filter chips
+              Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Row(
+                  children:
+                      ['Today', 'This Week', 'This Month', 'All']
+                          .map((filter) {
+                    final isSelected = _selectedFilter == filter;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: GestureDetector(
+                        onTap: () => setState(
+                            () => _selectedFilter = filter),
+                        child: AnimatedContainer(
+                          duration:
+                              const Duration(milliseconds: 250),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? NexusTheme.primaryBlue
+                                : NexusTheme.surfaceWhite,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isSelected
+                                  ? NexusTheme.primaryBlue
+                                  : NexusTheme.textSecondary
+                                      .withValues(alpha: 0.12),
+                            ),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: NexusTheme.primaryBlue
+                                          .withValues(alpha: 0.25),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Text(
+                            filter,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? Colors.white
+                                  : NexusTheme.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Orders list
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.receipt_long_outlined,
+                              size: 48,
+                              color: NexusTheme.textSecondary
+                                  .withValues(alpha: 0.3),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'No orders found',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: NexusTheme.textSecondary
+                                    .withValues(alpha: 0.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        padding:
+                            const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final order = filtered[index];
+                          return _OrderTile(
+                            order: order,
+                            index: index,
+                            onTap: () =>
+                                context.go('/orders/${order.id}'),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Text('Error loading orders: $error'),
+        ),
       ),
     );
   }
@@ -445,8 +463,8 @@ class _OrderTileState extends State<_OrderTile>
                     Icon(
                       Icons.chevron_right_rounded,
                       size: 20,
-                      color:
-                          NexusTheme.textSecondary.withValues(alpha: 0.3),
+                      color: NexusTheme.textSecondary
+                          .withValues(alpha: 0.3),
                     ),
                   ],
                 ),

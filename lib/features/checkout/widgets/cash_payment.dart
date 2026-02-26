@@ -5,7 +5,7 @@ import '../../../app/theme.dart';
 
 class CashPayment extends StatefulWidget {
   final double totalAmount;
-  final VoidCallback onConfirm;
+  final void Function(double amountReceived) onConfirm;
 
   const CashPayment({
     super.key,
@@ -194,7 +194,9 @@ class _CashPaymentState extends State<CashPayment> {
                       : null,
                 ),
                 child: ElevatedButton(
-                  onPressed: _isSufficient ? widget.onConfirm : null,
+                  onPressed: _isSufficient
+                      ? () => widget.onConfirm(_amount)
+                      : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.transparent,
                     foregroundColor: Colors.white,

@@ -2,20 +2,27 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
+import '../../../data/local/database_provider.dart';
+import '../providers/auth_provider.dart';
 
-class PinScreen extends StatefulWidget {
+class PinScreen extends ConsumerStatefulWidget {
   const PinScreen({super.key});
 
   @override
-  State<PinScreen> createState() => _PinScreenState();
+  ConsumerState<PinScreen> createState() => _PinScreenState();
 }
 
-class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
+class _PinScreenState extends ConsumerState<PinScreen>
+    with TickerProviderStateMixin {
   String _pin = '';
   bool _isAuthenticating = false;
+  String? _selectedCashier;
+  List<String> _cashierNames = [];
+  String? _errorMessage;
 
   late AnimationController _fadeController;
   late AnimationController _shakeController;
@@ -42,6 +49,19 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
     );
 
     _fadeController.forward();
+    _loadCashiers();
+  }
+
+  Future<void> _loadCashiers() async {
+    final authRepo = ref.read(authRepositoryProvider);
+    final cashiers = await authRepo.getActiveCashiers();
+    if (!mounted) return;
+    setState(() {
+      _cashierNames = cashiers.map((c) => c.name).toList();
+      if (_cashierNames.isNotEmpty) {
+        _selectedCashier = _cashierNames.first;
+      }
+    });
   }
 
   @override
@@ -55,7 +75,10 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
     if (_pin.length >= 4 || _isAuthenticating) return;
     HapticFeedback.lightImpact();
 
-    setState(() => _pin += digit);
+    setState(() {
+      _pin += digit;
+      _errorMessage = null;
+    });
 
     if (_pin.length == 4) {
       _authenticate();
@@ -65,18 +88,34 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
   void _onBackspace() {
     if (_pin.isEmpty || _isAuthenticating) return;
     HapticFeedback.selectionClick();
-    setState(() => _pin = _pin.substring(0, _pin.length - 1));
+    setState(() {
+      _pin = _pin.substring(0, _pin.length - 1);
+      _errorMessage = null;
+    });
   }
 
   Future<void> _authenticate() async {
+    if (_selectedCashier == null) return;
     setState(() => _isAuthenticating = true);
 
-    // Simulate a brief auth delay for visual feedback
-    await Future.delayed(const Duration(milliseconds: 400));
+    final verified = await ref
+        .read(authProvider.notifier)
+        .verifyPin(_selectedCashier!, _pin);
 
     if (!mounted) return;
-    HapticFeedback.mediumImpact();
-    context.go('/pos');
+
+    if (verified) {
+      HapticFeedback.mediumImpact();
+      context.go('/pos');
+    } else {
+      HapticFeedback.heavyImpact();
+      _shakeController.forward(from: 0);
+      setState(() {
+        _pin = '';
+        _isAuthenticating = false;
+        _errorMessage = 'Incorrect PIN';
+      });
+    }
   }
 
   @override
@@ -95,6 +134,17 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
                   _buildHeader(),
                   const SizedBox(height: 40),
                   _buildPinDots(),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _errorMessage!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: NexusTheme.errorRed,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 40),
                   _buildNumpad(),
                   const SizedBox(height: 28),
@@ -196,15 +246,43 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Ahmed',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            color: NexusTheme.textPrimary,
-            letterSpacing: -0.3,
+        // Cashier selector
+        if (_cashierNames.length > 1)
+          DropdownButton<String>(
+            value: _selectedCashier,
+            underline: const SizedBox.shrink(),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: NexusTheme.textPrimary,
+              letterSpacing: -0.3,
+            ),
+            items: _cashierNames.map((name) {
+              return DropdownMenuItem(
+                value: name,
+                child: Text(name),
+              );
+            }).toList(),
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  _selectedCashier = value;
+                  _pin = '';
+                  _errorMessage = null;
+                });
+              }
+            },
+          )
+        else
+          Text(
+            _selectedCashier ?? '',
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: NexusTheme.textPrimary,
+              letterSpacing: -0.3,
+            ),
           ),
-        ),
       ],
     );
   }
@@ -216,7 +294,8 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
         final shake = _shakeAnimation.value * 12;
         return Transform.translate(
           offset: Offset(
-            shake * ((_shakeAnimation.value * 10).toInt().isEven ? 1 : -1),
+            shake *
+                ((_shakeAnimation.value * 10).toInt().isEven ? 1 : -1),
             0,
           ),
           child: child,
@@ -234,7 +313,9 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
             height: isFilled ? 18 : 16,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isFilled ? NexusTheme.primaryBlue : Colors.transparent,
+              color: isFilled
+                  ? NexusTheme.primaryBlue
+                  : Colors.transparent,
               border: Border.all(
                 color: isFilled
                     ? NexusTheme.primaryBlue
@@ -244,7 +325,8 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
               boxShadow: isFilled
                   ? [
                       BoxShadow(
-                        color: NexusTheme.primaryBlue.withValues(alpha: 0.3),
+                        color: NexusTheme.primaryBlue
+                            .withValues(alpha: 0.3),
                         blurRadius: 8,
                         spreadRadius: 1,
                       ),
@@ -334,10 +416,12 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
           width: 64,
           height: 64,
           decoration: BoxDecoration(
-            color: NexusTheme.backgroundOffWhite.withValues(alpha: 0.7),
+            color:
+                NexusTheme.backgroundOffWhite.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: NexusTheme.textSecondary.withValues(alpha: 0.08),
+              color:
+                  NexusTheme.textSecondary.withValues(alpha: 0.08),
             ),
           ),
           child: Center(child: child),
@@ -363,7 +447,8 @@ class _PinScreenState extends State<PinScreen> with TickerProviderStateMixin {
         ),
       ),
       style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        padding:
+            const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),

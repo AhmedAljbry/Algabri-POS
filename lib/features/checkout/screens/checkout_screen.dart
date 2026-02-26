@@ -1,38 +1,30 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../../core/dummy_data.dart';
-import '../../../core/models/cart_item_model.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../pos/providers/cart_provider.dart';
+import '../providers/checkout_provider.dart';
 import '../widgets/cash_payment.dart';
 import '../widgets/card_payment.dart';
 
-class CheckoutScreen extends StatefulWidget {
+class CheckoutScreen extends ConsumerStatefulWidget {
   const CheckoutScreen({super.key});
 
   @override
-  State<CheckoutScreen> createState() => _CheckoutScreenState();
+  ConsumerState<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
-class _CheckoutScreenState extends State<CheckoutScreen>
+class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
     with TickerProviderStateMixin {
   String? _selectedPaymentMethod;
 
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
-
-  // Use dummy cart for UI-first
-  final List<CartItem> _cartItems = List.from(dummySampleCart);
-
-  double get _subtotal =>
-      _cartItems.fold(0.0, (sum, item) => sum + item.subtotal);
-  double get _taxAmount =>
-      double.parse((_subtotal * VAT_RATE).toStringAsFixed(2));
-  double get _total =>
-      double.parse((_subtotal + _taxAmount).toStringAsFixed(2));
 
   @override
   void initState() {
@@ -54,8 +46,47 @@ class _CheckoutScreenState extends State<CheckoutScreen>
     super.dispose();
   }
 
+  void _completeOrder({
+    required String paymentMethod,
+    double? amountReceived,
+  }) async {
+    final cashierName =
+        ref.read(authProvider.notifier).currentCashierName;
+
+    await ref.read(checkoutProvider.notifier).processOrder(
+          paymentMethod: paymentMethod,
+          cashierName: cashierName,
+          amountReceived: amountReceived,
+        );
+
+    if (!mounted) return;
+
+    final state = ref.read(checkoutProvider);
+    if (state.status == CheckoutStatus.success) {
+      context.go('/checkout/success');
+    } else if (state.status == CheckoutStatus.error) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(state.errorMessage ?? 'Checkout failed'),
+          backgroundColor: NexusTheme.errorRed,
+          behavior: SnackBarBehavior.floating,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cartItems = ref.watch(cartProvider);
+    final subtotal =
+        cartItems.fold(0.0, (sum, item) => sum + item.subtotal);
+    final taxAmount =
+        double.parse((subtotal * VAT_RATE).toStringAsFixed(2));
+    final total =
+        double.parse((subtotal + taxAmount).toStringAsFixed(2));
+
     return Scaffold(
       backgroundColor: NexusTheme.backgroundOffWhite,
       appBar: AppBar(
@@ -99,14 +130,16 @@ class _CheckoutScreenState extends State<CheckoutScreen>
               // Left — Order Summary (55%)
               Expanded(
                 flex: 55,
-                child: _buildOrderSummary(),
+                child: _buildOrderSummary(
+                  cartItems, subtotal, taxAmount, total,
+                ),
               ),
               const SizedBox(width: 24),
 
               // Right — Payment Method (45%)
               Expanded(
                 flex: 45,
-                child: _buildPaymentSection(),
+                child: _buildPaymentSection(total),
               ),
             ],
           ),
@@ -115,7 +148,12 @@ class _CheckoutScreenState extends State<CheckoutScreen>
     );
   }
 
-  Widget _buildOrderSummary() {
+  Widget _buildOrderSummary(
+    List cartItems,
+    double subtotal,
+    double taxAmount,
+    double total,
+  ) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -153,7 +191,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
               // Items list
               Expanded(
                 child: ListView.separated(
-                  itemCount: _cartItems.length,
+                  itemCount: cartItems.length,
                   separatorBuilder: (_, __) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Container(
@@ -162,7 +200,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                     ),
                   ),
                   itemBuilder: (context, index) {
-                    final item = _cartItems[index];
+                    final item = cartItems[index];
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
@@ -212,11 +250,11 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                 color: NexusTheme.textSecondary.withValues(alpha: 0.08),
               ),
               const SizedBox(height: 14),
-              _buildTotalRow('Subtotal', '${_subtotal.toStringAsFixed(2)} SAR',
+              _buildTotalRow('Subtotal', '${subtotal.toStringAsFixed(2)} SAR',
                   isSubtle: true),
               const SizedBox(height: 6),
               _buildTotalRow(
-                  'VAT (15%)', '${_taxAmount.toStringAsFixed(2)} SAR',
+                  'VAT (15%)', '${taxAmount.toStringAsFixed(2)} SAR',
                   isSubtle: true),
               const SizedBox(height: 10),
               Container(
@@ -245,7 +283,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                     ),
                   ),
                   Text(
-                    '${_total.toStringAsFixed(2)} SAR',
+                    '${total.toStringAsFixed(2)} SAR',
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
@@ -262,7 +300,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
     );
   }
 
-  Widget _buildPaymentSection() {
+  Widget _buildPaymentSection(double total) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -305,14 +343,19 @@ class _CheckoutScreenState extends State<CheckoutScreen>
         if (_selectedPaymentMethod == 'cash')
           Expanded(
             child: CashPayment(
-              totalAmount: _total,
-              onConfirm: () => context.go('/checkout/success'),
+              totalAmount: total,
+              onConfirm: (amountReceived) => _completeOrder(
+                paymentMethod: 'cash',
+                amountReceived: amountReceived,
+              ),
             ),
           ),
         if (_selectedPaymentMethod == 'card')
           Expanded(
             child: CardPayment(
-              onComplete: () => context.go('/checkout/success'),
+              onComplete: () => _completeOrder(
+                paymentMethod: 'card_simulated',
+              ),
             ),
           ),
       ],

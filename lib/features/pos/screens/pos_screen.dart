@@ -2,29 +2,29 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
-import '../../../core/dummy_data.dart';
-import '../../../core/models/cart_item_model.dart';
 import '../../../core/models/product_model.dart';
 import '../../../shared/widgets/sync_indicator.dart';
+import '../providers/cart_provider.dart';
+import '../providers/product_provider.dart';
 import '../widgets/cart_panel.dart';
 import '../widgets/category_tabs.dart';
 import '../widgets/product_grid.dart';
 
-class PosScreen extends StatefulWidget {
+class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
 
   @override
-  State<PosScreen> createState() => _PosScreenState();
+  ConsumerState<PosScreen> createState() => _PosScreenState();
 }
 
-class _PosScreenState extends State<PosScreen>
+class _PosScreenState extends ConsumerState<PosScreen>
     with SingleTickerProviderStateMixin {
   String _searchQuery = '';
   String _selectedCategory = 'All';
-  final List<CartItem> _cartItems = List.from(dummySampleCart);
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
 
@@ -54,77 +54,56 @@ class _PosScreenState extends State<PosScreen>
   }
 
   void _addToCart(Product product) {
-    setState(() {
-      final existingIndex =
-          _cartItems.indexWhere((item) => item.product.id == product.id);
-      if (existingIndex >= 0) {
-        final existing = _cartItems[existingIndex];
-        _cartItems[existingIndex] =
-            existing.copyWith(quantity: existing.quantity + 1);
-      } else {
-        _cartItems.add(CartItem(product: product, quantity: 1));
-      }
-    });
+    final added = ref.read(cartProvider.notifier).addItem(product);
 
-    HapticFeedback.lightImpact();
     ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '+1 ${product.name}',
-          style: const TextStyle(fontWeight: FontWeight.w600),
+
+    if (added) {
+      HapticFeedback.lightImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '+1 ${product.name}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(milliseconds: 800),
+          backgroundColor: NexusTheme.accentGreen,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          margin: EdgeInsets.only(
+            bottom: MediaQuery.of(context).size.height - 100,
+            left: MediaQuery.of(context).size.width * 0.55,
+            right: 20,
+          ),
         ),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 800),
-        backgroundColor: NexusTheme.accentGreen,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: EdgeInsets.only(
-          bottom: MediaQuery.of(context).size.height - 100,
-          left: MediaQuery.of(context).size.width * 0.55,
-          right: 20,
+      );
+    } else {
+      HapticFeedback.heavyImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Only ${product.stockQty} ${product.name} in stock',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(milliseconds: 1200),
+          backgroundColor: NexusTheme.warningAmber,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          margin: EdgeInsets.only(
+            bottom: MediaQuery.of(context).size.height - 100,
+            left: MediaQuery.of(context).size.width * 0.55,
+            right: 20,
+          ),
         ),
-      ),
-    );
-  }
-
-  void _incrementItem(String productId) {
-    setState(() {
-      final index =
-          _cartItems.indexWhere((item) => item.product.id == productId);
-      if (index >= 0) {
-        final item = _cartItems[index];
-        _cartItems[index] = item.copyWith(quantity: item.quantity + 1);
-      }
-    });
-  }
-
-  void _decrementItem(String productId) {
-    setState(() {
-      final index =
-          _cartItems.indexWhere((item) => item.product.id == productId);
-      if (index >= 0) {
-        final item = _cartItems[index];
-        if (item.quantity > 1) {
-          _cartItems[index] = item.copyWith(quantity: item.quantity - 1);
-        } else {
-          _cartItems.removeAt(index);
-        }
-      }
-    });
-  }
-
-  void _removeItem(String productId) {
-    setState(() {
-      _cartItems.removeWhere((item) => item.product.id == productId);
-    });
-  }
-
-  void _clearCart() {
-    setState(() => _cartItems.clear());
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final cartItems = ref.watch(cartProvider);
+    final productsAsync = ref.watch(productsProvider);
+
     return FadeTransition(
       opacity: _fadeAnimation,
       child: Column(
@@ -150,11 +129,19 @@ class _PosScreenState extends State<PosScreen>
                       ),
                       // Product grid
                       Expanded(
-                        child: ProductGrid(
-                          products: dummyProducts,
-                          searchQuery: _searchQuery,
-                          selectedCategory: _selectedCategory,
-                          onProductTap: _addToCart,
+                        child: productsAsync.when(
+                          data: (products) => ProductGrid(
+                            products: products,
+                            searchQuery: _searchQuery,
+                            selectedCategory: _selectedCategory,
+                            onProductTap: _addToCart,
+                          ),
+                          loading: () => const Center(
+                            child: CircularProgressIndicator(),
+                          ),
+                          error: (error, _) => Center(
+                            child: Text('Error loading products: $error'),
+                          ),
                         ),
                       ),
                     ],
@@ -165,12 +152,38 @@ class _PosScreenState extends State<PosScreen>
                 Expanded(
                   flex: 35,
                   child: CartPanel(
-                    items: _cartItems,
-                    onClear: _clearCart,
+                    items: cartItems,
+                    onClear: () =>
+                        ref.read(cartProvider.notifier).clear(),
                     onCheckout: () => context.push('/checkout'),
-                    onIncrement: _incrementItem,
-                    onDecrement: _decrementItem,
-                    onRemove: _removeItem,
+                    onIncrement: (id) {
+                        final added = ref.read(cartProvider.notifier).incrementItem(id);
+                        if (!added) {
+                          HapticFeedback.heavyImpact();
+                          final item = cartItems.firstWhere(
+                            (item) => item.product.id == id,
+                          );
+                          ScaffoldMessenger.of(context).clearSnackBars();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Only ${item.product.stockQty} ${item.product.name} in stock',
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                              duration: const Duration(milliseconds: 1200),
+                              backgroundColor: NexusTheme.warningAmber,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    onDecrement: (id) =>
+                        ref.read(cartProvider.notifier).decrementItem(id),
+                    onRemove: (id) =>
+                        ref.read(cartProvider.notifier).removeItem(id),
                   ),
                 ),
               ],
