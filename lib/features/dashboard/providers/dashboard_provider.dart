@@ -4,7 +4,7 @@ import '../../../data/local/database_provider.dart';
 import '../../../data/repositories/order_repository.dart';
 
 final dashboardMetricsProvider =
-    FutureProvider<DashboardMetrics>((ref) {
+    FutureProvider.autoDispose<DashboardMetrics>((ref) {
   final repo = ref.watch(orderRepositoryProvider);
   return repo.getDashboardMetrics();
 });
