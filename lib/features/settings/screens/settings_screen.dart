@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/app_startup.dart';
 import '../../../app/theme.dart';
 import '../../../data/local/database_provider.dart';
+import '../../../services/sync_service.dart';
 import '../../../shared/widgets/sync_indicator.dart';
 import '../../auth/providers/auth_provider.dart';
 
@@ -374,53 +375,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ),
                       const SizedBox(height: 16),
 
-                      _buildSection(
-                        title: 'Sync',
-                        icon: Icons.cloud_sync_rounded,
-                        children: [
-                          _buildTile(
-                            icon: Icons.cloud_done_rounded,
-                            title: 'Status',
-                            trailing: const SyncIndicator(),
-                          ),
-                          _buildTile(
-                            icon: Icons.pending_actions_rounded,
-                            title: 'Pending Items',
-                            trailing: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: NexusTheme.accentGreen
-                                    .withValues(alpha: 0.08),
-                                borderRadius:
-                                    BorderRadius.circular(8),
-                              ),
-                              child: const Text(
-                                '0',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: NexusTheme.accentGreen,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _buildTile(
-                            icon: Icons.schedule_rounded,
-                            title: 'Last Synced',
-                            subtitle: 'N/A',
-                          ),
-                          _buildActionTile(
-                            label: 'Sync Now',
-                            icon: Icons.sync_rounded,
-                            color: NexusTheme.primaryBlue,
-                            onTap: () =>
-                                _showSnackBar('Sync coming soon'),
-                          ),
-                        ],
-                      ),
+                      _buildSyncSection(),
                       const SizedBox(height: 16),
 
                       _buildSection(
@@ -472,6 +427,111 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSyncSection() {
+    final syncStatus = ref.watch(syncStatusProvider);
+    final pendingCount = ref.watch(pendingCountProvider);
+    final authState = ref.watch(authProvider);
+    final isOwner = authState.role == 'owner' || authState.isDemo;
+
+    final statusStr = syncStatus.when(
+      data: (status) {
+        switch (status) {
+          case SyncStatus.synced:
+            return 'synced';
+          case SyncStatus.syncing:
+            return 'syncing';
+          case SyncStatus.pending:
+            return 'pending';
+          case SyncStatus.offline:
+            return 'offline';
+          case SyncStatus.error:
+            return 'error';
+        }
+      },
+      loading: () => 'synced',
+      error: (_, __) => 'error',
+    );
+
+    final count = pendingCount.when(
+      data: (c) => c,
+      loading: () => 0,
+      error: (_, __) => 0,
+    );
+
+    final countColor = count == 0
+        ? NexusTheme.accentGreen
+        : NexusTheme.warningAmber;
+
+    return _buildSection(
+      title: 'Sync',
+      icon: Icons.cloud_sync_rounded,
+      children: [
+        _buildTile(
+          icon: Icons.cloud_done_rounded,
+          title: 'Status',
+          trailing: SyncIndicator(
+            status: statusStr,
+            pendingCount: count,
+          ),
+        ),
+        _buildTile(
+          icon: Icons.pending_actions_rounded,
+          title: 'Pending Items',
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              color: countColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: countColor,
+              ),
+            ),
+          ),
+        ),
+        if (isOwner)
+          _buildActionTile(
+            label: 'Sync Now',
+            icon: Icons.sync_rounded,
+            color: NexusTheme.primaryBlue,
+            onTap: () {
+              final service = ref.read(syncServiceProvider);
+              if (service != null) {
+                service.syncAll();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: const Text('Sync started'),
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content:
+                        const Text('Supabase not configured'),
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+      ],
     );
   }
 

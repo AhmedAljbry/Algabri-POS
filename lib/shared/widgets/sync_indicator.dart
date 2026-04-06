@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/theme.dart';
 
 class SyncIndicator extends StatefulWidget {
-  final String status; // 'synced', 'pending', 'error'
+  final String status; // 'synced', 'syncing', 'pending', 'offline', 'error'
   final int pendingCount;
 
   const SyncIndicator({
@@ -26,12 +26,12 @@ class _SyncIndicatorState extends State<SyncIndicator>
     super.initState();
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: _pulseDuration,
     );
     _pulseAnimation = Tween<double>(begin: 0.6, end: 1.0).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
-    if (widget.status == 'synced') {
+    if (_shouldPulse) {
       _pulseController.repeat(reverse: true);
     }
   }
@@ -39,13 +39,21 @@ class _SyncIndicatorState extends State<SyncIndicator>
   @override
   void didUpdateWidget(covariant SyncIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.status == 'synced' && !_pulseController.isAnimating) {
+    if (_shouldPulse && !_pulseController.isAnimating) {
+      _pulseController.duration = _pulseDuration;
       _pulseController.repeat(reverse: true);
-    } else if (widget.status != 'synced') {
+    } else if (!_shouldPulse) {
       _pulseController.stop();
       _pulseController.value = 1.0;
     }
   }
+
+  bool get _shouldPulse =>
+      widget.status == 'synced' || widget.status == 'syncing';
+
+  Duration get _pulseDuration => widget.status == 'syncing'
+      ? const Duration(milliseconds: 800)
+      : const Duration(milliseconds: 1500);
 
   @override
   void dispose() {
@@ -57,8 +65,12 @@ class _SyncIndicatorState extends State<SyncIndicator>
     switch (widget.status) {
       case 'synced':
         return NexusTheme.accentGreen;
+      case 'syncing':
+        return NexusTheme.primaryBlue;
       case 'pending':
         return NexusTheme.warningAmber;
+      case 'offline':
+        return Colors.grey;
       case 'error':
         return NexusTheme.errorRed;
       default:
@@ -70,8 +82,12 @@ class _SyncIndicatorState extends State<SyncIndicator>
     switch (widget.status) {
       case 'synced':
         return 'Synced';
+      case 'syncing':
+        return 'Syncing...';
       case 'pending':
         return '${widget.pendingCount} Pending';
+      case 'offline':
+        return 'Offline';
       case 'error':
         return 'Error';
       default:

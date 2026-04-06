@@ -19,6 +19,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   late AnimationController _fadeController;
   late AnimationController _slideController;
@@ -192,8 +193,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
               // Sign In button
               _buildGradientButton(
-                label: 'Sign In',
-                onPressed: () => context.go('/pin'),
+                label: _isLoading ? 'Signing In...' : 'Sign In',
+                onPressed: _isLoading
+                    ? () {}
+                    : () async {
+                        final email = _emailController.text.trim();
+                        final password =
+                            _passwordController.text.trim();
+                        if (email.isEmpty || password.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: const Text(
+                                  'Please enter email and password'),
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(12),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        setState(() => _isLoading = true);
+                        final success = await ref
+                            .read(authProvider.notifier)
+                            .signInWithEmail(email, password);
+                        if (!mounted) return;
+                        setState(() => _isLoading = false);
+                        if (success) {
+                          context.go('/pos');
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: const Text(
+                                  'Invalid credentials. Please try again.'),
+                              backgroundColor: NexusTheme.errorRed,
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(12),
+                              ),
+                            ),
+                          );
+                        }
+                      },
                 gradient: LinearGradient(
                   colors: [
                     NexusTheme.primaryBlue,
@@ -216,17 +259,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     ),
                   ),
                   GestureDetector(
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text(
-                              'Account creation coming soon'),
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      final email = _emailController.text.trim();
+                      final password =
+                          _passwordController.text.trim();
+                      if (email.isEmpty || password.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                                'Please enter email and password first'),
+                            behavior: SnackBarBehavior.floating,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(12),
+                            ),
                           ),
-                        ),
-                      );
+                        );
+                        return;
+                      }
+                      if (password.length < 6) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                                'Password must be at least 6 characters'),
+                            behavior: SnackBarBehavior.floating,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(12),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      final success = await ref
+                          .read(authProvider.notifier)
+                          .signUpWithEmail(email, password);
+                      if (!mounted) return;
+                      if (success) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                                'Account created! Please sign in.'),
+                            backgroundColor: NexusTheme.accentGreen,
+                            behavior: SnackBarBehavior.floating,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(12),
+                            ),
+                          ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                                'Account creation failed. Try a different email.'),
+                            backgroundColor: NexusTheme.errorRed,
+                            behavior: SnackBarBehavior.floating,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(12),
+                            ),
+                          ),
+                        );
+                      }
                     },
                     child: const Text(
                       'Create Account',
@@ -273,6 +368,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 ],
               ),
               const SizedBox(height: 24),
+
+              // Cashier Login button
+              _buildOutlinedButton(
+                label: 'Cashier Login',
+                icon: Icons.pin_outlined,
+                color: NexusTheme.primaryBlue,
+                onPressed: () => context.go('/pin'),
+              ),
+              const SizedBox(height: 12),
 
               // Try Demo button
               _buildOutlinedButton(

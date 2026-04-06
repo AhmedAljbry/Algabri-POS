@@ -46,4 +46,11 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
         .get()
         .then((rows) => rows.length);
   }
+
+  Stream<int> watchPendingCount() {
+    return (select(syncQueue)
+          ..where((s) => s.attempts.isSmallerThanValue(5)))
+        .watch()
+        .map((rows) => rows.length);
+  }
 }

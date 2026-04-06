@@ -1,13 +1,18 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/providers/auth_provider.dart';
 import 'theme.dart';
 
-class ShellScreen extends StatelessWidget {
+class ShellScreen extends ConsumerWidget {
   final Widget child;
 
   const ShellScreen({super.key, required this.child});
+
+  static const _allRoutes = ['/pos', '/products', '/orders', '/dashboard', '/settings'];
 
   int _calculateSelectedIndex(String location) {
     if (location.startsWith('/pos')) return 0;
@@ -19,9 +24,16 @@ class ShellScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final location = GoRouterState.of(context).uri.toString();
-    final selectedIndex = _calculateSelectedIndex(location);
+    final fullIndex = _calculateSelectedIndex(location);
+    final authState = ref.watch(authProvider);
+    final isCashier = authState.role == 'cashier';
+
+    // Cashiers only see: POS (0), Orders (2), Settings (4)
+    final visibleIndices = isCashier ? [0, 2, 4] : [0, 1, 2, 3, 4];
+    final filteredIndex = visibleIndices.indexOf(fullIndex);
+    final displayIndex = filteredIndex >= 0 ? filteredIndex : 0;
 
     return Scaffold(
       backgroundColor: NexusTheme.backgroundOffWhite,
@@ -29,25 +41,11 @@ class ShellScreen extends StatelessWidget {
         child: Row(
           children: [
             _NexusNavRail(
-              selectedIndex: selectedIndex,
-              onDestinationSelected: (index) {
-                switch (index) {
-                  case 0:
-                    context.go('/pos');
-                    break;
-                  case 1:
-                    context.go('/products');
-                    break;
-                  case 2:
-                    context.go('/orders');
-                    break;
-                  case 3:
-                    context.go('/dashboard');
-                    break;
-                  case 4:
-                    context.go('/settings');
-                    break;
-                }
+              selectedIndex: displayIndex,
+              visibleIndices: visibleIndices,
+              onDestinationSelected: (filteredIdx) {
+                final routeIndex = visibleIndices[filteredIdx];
+                context.go(_allRoutes[routeIndex]);
               },
               onLockPressed: () => context.go('/pin'),
             ),
@@ -61,16 +59,18 @@ class ShellScreen extends StatelessWidget {
 
 class _NexusNavRail extends StatelessWidget {
   final int selectedIndex;
+  final List<int> visibleIndices;
   final ValueChanged<int> onDestinationSelected;
   final VoidCallback onLockPressed;
 
   const _NexusNavRail({
     required this.selectedIndex,
+    required this.visibleIndices,
     required this.onDestinationSelected,
     required this.onLockPressed,
   });
 
-  static const _destinations = [
+  static const _allDestinations = [
     _NavItem(
       icon: Icons.point_of_sale_outlined,
       activeIcon: Icons.point_of_sale_rounded,
@@ -100,14 +100,16 @@ class _NexusNavRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final destinations = visibleIndices.map((i) => _allDestinations[i]).toList();
+
     // Glassmorphism properties
     final borderColor = Colors.white.withAlpha(80);
     final shadowColor = NexusTheme.primaryBlue.withAlpha(25);
     const glassColor = NexusTheme.backgroundOffWhite;
 
     return Container(
-      width: 96, // Slight width increase for better padding
-      margin: const EdgeInsets.fromLTRB(16, 16, 8, 16), // Floating look
+      width: 96,
+      margin: const EdgeInsets.fromLTRB(16, 16, 8, 16),
       decoration: BoxDecoration(
         color: glassColor,
         borderRadius: BorderRadius.circular(32),
@@ -171,10 +173,10 @@ class _NexusNavRail extends StatelessWidget {
                         top: selectedIndex * 76.0,
                         left: 0,
                         right: 0,
-                        height: 76, // Matches button container height
+                        height: 76,
                         child: Center(
                           child: Container(
-                            height: 64, // Actual pill height
+                            height: 64,
                             decoration: BoxDecoration(
                               color: NexusTheme.primaryBlue.withAlpha(25),
                               borderRadius: BorderRadius.circular(20),
@@ -185,11 +187,11 @@ class _NexusNavRail extends StatelessWidget {
                       // Buttons
                       Column(
                         children: List.generate(
-                          _destinations.length,
+                          destinations.length,
                           (i) => SizedBox(
                             height: 76,
                             child: _NavButton(
-                              item: _destinations[i],
+                              item: destinations[i],
                               isSelected: selectedIndex == i,
                               onTap: () => onDestinationSelected(i),
                             ),
@@ -244,8 +246,6 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // We use GestureDetector to hijack touches, avoiding standard Material ripple
-    // because standard Material needs a top-level Material widget and ripple over glass doesn't look as premium.
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
