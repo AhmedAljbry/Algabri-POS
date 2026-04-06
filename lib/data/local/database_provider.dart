@@ -54,30 +54,33 @@ final orderRemoteProvider = Provider<OrderRemote?>((ref) {
 });
 
 final syncServiceProvider = Provider<SyncService?>((ref) {
+  final db = ref.watch(databaseProvider);
   final productRemote = ref.watch(productRemoteProvider);
   final orderRemote = ref.watch(orderRemoteProvider);
-  if (productRemote == null || orderRemote == null) return null;
+  final syncRepository = ref.watch(syncRepositoryProvider);
+  if (productRemote == null || orderRemote == null || syncRepository == null) {
+    return null;
+  }
 
   final service = SyncService(
+    db: db,
     syncDao: ref.watch(syncDaoProvider),
     productRemote: productRemote,
     orderRemote: orderRemote,
+    syncRepository: syncRepository,
   );
   ref.onDispose(() => service.dispose());
   return service;
 });
 
-final syncStatusProvider = StreamProvider<SyncStatus>((ref) {
+final syncSnapshotProvider = StreamProvider<SyncSnapshot>((ref) async* {
   final service = ref.watch(syncServiceProvider);
   if (service == null) {
-    return Stream.value(SyncStatus.synced);
+    yield const SyncSnapshot(hasCloudSession: false);
+    return;
   }
-  return service.statusStream;
-});
-
-final pendingCountProvider = StreamProvider<int>((ref) {
-  final syncDao = ref.watch(syncDaoProvider);
-  return syncDao.watchPendingCount();
+  yield service.currentSnapshot;
+  yield* service.snapshotStream;
 });
 
 final syncRepositoryProvider = Provider<SyncRepository?>((ref) {

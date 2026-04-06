@@ -26,10 +26,8 @@ final appStartupProvider = FutureProvider<void>((ref) async {
     }
   }
 
-  // Start periodic sync if Supabase is configured and not demo mode
   final syncService = ref.read(syncServiceProvider);
-  final authState = ref.read(authProvider);
-  if (syncService != null && !authState.isDemo) {
-    syncService.startPeriodicSync();
+  if (syncService != null) {
+    await syncService.start();
   }
 });

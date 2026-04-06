@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/models/product_model.dart';
+import '../../../data/local/database_provider.dart';
+import '../../../services/sync_service.dart';
 import '../../../shared/widgets/sync_indicator.dart';
 import '../providers/cart_provider.dart';
 import '../providers/product_provider.dart';
@@ -282,7 +284,26 @@ class _PosScreenState extends ConsumerState<PosScreen>
               const SizedBox(width: 14),
 
               // Sync indicator
-              const SyncIndicator(),
+              Builder(
+                builder: (context) {
+                  final snapshot = ref.watch(syncSnapshotProvider).maybeWhen(
+                        data: (value) => value,
+                        orElse: () => ref.read(syncServiceProvider)
+                                ?.currentSnapshot ??
+                            const SyncSnapshot(),
+                      );
+                  return SyncIndicator(
+                    status: switch (snapshot.status) {
+                      SyncStatus.synced => 'synced',
+                      SyncStatus.syncing => 'syncing',
+                      SyncStatus.pending => 'pending',
+                      SyncStatus.offline => 'offline',
+                      SyncStatus.error => 'error',
+                    },
+                    pendingCount: snapshot.pendingOperations,
+                  );
+                },
+              ),
               const SizedBox(width: 10),
 
               // Scan button

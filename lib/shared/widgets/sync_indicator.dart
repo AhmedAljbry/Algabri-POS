@@ -49,7 +49,7 @@ class _SyncIndicatorState extends State<SyncIndicator>
   }
 
   bool get _shouldPulse =>
-      widget.status == 'synced' || widget.status == 'syncing';
+      widget.status == 'syncing';
 
   Duration get _pulseDuration => widget.status == 'syncing'
       ? const Duration(milliseconds: 800)
@@ -85,7 +85,7 @@ class _SyncIndicatorState extends State<SyncIndicator>
       case 'syncing':
         return 'Syncing...';
       case 'pending':
-        return '${widget.pendingCount} Pending';
+        return 'Pending';
       case 'offline':
         return 'Offline';
       case 'error':

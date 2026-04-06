@@ -1,130 +1,216 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/local/database.dart';
+import '../data/local/daos/order_dao.dart';
+import '../data/local/daos/product_dao.dart';
+import '../data/local/daos/settings_dao.dart';
 import '../data/local/daos/sync_dao.dart';
 import '../data/remote/order_remote.dart';
 import '../data/remote/product_remote.dart';
+import '../data/remote/supabase_config.dart';
+import '../data/repositories/sync_repository.dart';
 
 enum SyncStatus { synced, syncing, pending, offline, error }
 
+class SyncSnapshot {
+  static const Object _unset = Object();
+
+  final SyncStatus status;
+  final int pendingOperations;
+  final int pendingOrders;
+  final int failedOperations;
+  final DateTime? lastSyncAt;
+  final String? lastError;
+  final bool isOnline;
+  final bool hasCloudSession;
+  final bool isDemo;
+
+  const SyncSnapshot({
+    this.status = SyncStatus.synced,
+    this.pendingOperations = 0,
+    this.pendingOrders = 0,
+    this.failedOperations = 0,
+    this.lastSyncAt,
+    this.lastError,
+    this.isOnline = true,
+    this.hasCloudSession = false,
+    this.isDemo = false,
+  });
+
+  SyncSnapshot copyWith({
+    SyncStatus? status,
+    int? pendingOperations,
+    int? pendingOrders,
+    int? failedOperations,
+    Object? lastSyncAt = _unset,
+    Object? lastError = _unset,
+    bool? isOnline,
+    bool? hasCloudSession,
+    bool? isDemo,
+  }) {
+    return SyncSnapshot(
+      status: status ?? this.status,
+      pendingOperations: pendingOperations ?? this.pendingOperations,
+      pendingOrders: pendingOrders ?? this.pendingOrders,
+      failedOperations: failedOperations ?? this.failedOperations,
+      lastSyncAt: identical(lastSyncAt, _unset)
+          ? this.lastSyncAt
+          : lastSyncAt as DateTime?,
+      lastError: identical(lastError, _unset)
+          ? this.lastError
+          : lastError as String?,
+      isOnline: isOnline ?? this.isOnline,
+      hasCloudSession: hasCloudSession ?? this.hasCloudSession,
+      isDemo: isDemo ?? this.isDemo,
+    );
+  }
+}
+
 class SyncService {
   final SyncDao _syncDao;
+  final OrderDao _orderDao;
+  final ProductDao _productDao;
+  final SettingsDao _settingsDao;
   final ProductRemote _productRemote;
   final OrderRemote _orderRemote;
+  final SyncRepository _syncRepository;
 
   bool _isSyncing = false;
   bool _isDemo = false;
-  Timer? _periodicTimer;
+  bool _isOnline = true;
+  bool _started = false;
 
-  final _statusController = StreamController<SyncStatus>.broadcast();
-  Stream<SyncStatus> get statusStream => _statusController.stream;
+  Timer? _periodicTimer;
+  Timer? _syncDebounceTimer;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  StreamSubscription<List<SyncQueueEntry>>? _queueSubscription;
+
+  final _snapshotController = StreamController<SyncSnapshot>.broadcast();
+  SyncSnapshot _snapshot = const SyncSnapshot();
+
+  Stream<SyncSnapshot> get snapshotStream => _snapshotController.stream;
+  SyncSnapshot get currentSnapshot => _snapshot;
 
   SyncService({
+    required AppDatabase db,
     required SyncDao syncDao,
     required ProductRemote productRemote,
     required OrderRemote orderRemote,
+    required SyncRepository syncRepository,
   })  : _syncDao = syncDao,
+        _orderDao = db.orderDao,
+        _productDao = db.productDao,
+        _settingsDao = db.settingsDao,
         _productRemote = productRemote,
-        _orderRemote = orderRemote;
+        _orderRemote = orderRemote,
+        _syncRepository = syncRepository;
 
-  /// Start the periodic 60-second sync timer.
-  void startPeriodicSync() {
-    _periodicTimer?.cancel();
-    // Emit initial status based on current pending count
-    _syncDao.getPendingCount().then((count) {
-      _statusController.add(
-        count == 0 ? SyncStatus.synced : SyncStatus.pending,
-      );
-    });
-    _periodicTimer = Timer.periodic(
-      const Duration(seconds: 60),
-      (_) => syncAll(),
+  Future<void> start() async {
+    if (_started) {
+      _emitSnapshot(_composeSnapshot());
+      return;
+    }
+    _started = true;
+
+    await _normalizeLegacyProductIds();
+    await _backfillUnsyncedProducts();
+
+    final lastSyncAtValue = await _settingsDao.getValue('last_sync_at');
+    final lastError = await _settingsDao.getValue('last_sync_error');
+    final initialEntries = await _syncDao.getAllEntries();
+    final initialConnectivity = await Connectivity().checkConnectivity();
+
+    _isOnline = _hasConnection(initialConnectivity);
+    _snapshot = _snapshot.copyWith(
+      lastSyncAt: _parseDate(lastSyncAtValue),
+      lastError: (lastError == null || lastError.isEmpty) ? null : lastError,
+      isOnline: _isOnline,
+      hasCloudSession: _hasCloudSession,
+      isDemo: _isDemo,
     );
+    _refreshSnapshotFromEntries(initialEntries);
+
+    _queueSubscription = _syncDao.watchAllEntries().listen(
+      _handleQueueEntriesChanged,
+    );
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      (results) => _handleConnectivityChanged(_hasConnection(results)),
+    );
+    _restartPeriodicSync();
+
+    if (_shouldAutoSync) {
+      _scheduleSync(const Duration(milliseconds: 200));
+    }
   }
 
-  /// Stop the periodic sync timer.
-  void stopPeriodicSync() {
-    _periodicTimer?.cancel();
-    _periodicTimer = null;
-  }
-
-  /// Set demo mode flag. When true, sync is disabled.
   void setDemoMode(bool isDemo) {
     _isDemo = isDemo;
     if (isDemo) {
-      stopPeriodicSync();
-      _statusController.add(SyncStatus.synced);
+      _syncDebounceTimer?.cancel();
     }
+    _emitSnapshot(_composeSnapshot());
   }
 
-  /// Called when connectivity changes. Triggers sync if coming back online.
-  void onConnectivityChanged(bool isOnline) {
-    if (_isDemo) return;
-    if (isOnline) {
-      syncAll();
-    } else {
-      _statusController.add(SyncStatus.offline);
+  Future<void> syncAll({bool retryFailed = false}) async {
+    if (_isSyncing || _isDemo || !_isOnline) {
+      _emitSnapshot(_composeSnapshot());
+      return;
     }
-  }
+    if (!_hasCloudSession) {
+      _emitSnapshot(
+        _composeSnapshot(
+          lastError: 'Owner login required to upload pending data.',
+        ),
+      );
+      return;
+    }
 
-  /// Process all pending sync queue entries.
-  Future<void> syncAll() async {
-    if (_isSyncing || _isDemo) return;
     _isSyncing = true;
-    _statusController.add(SyncStatus.syncing);
+    _emitSnapshot(_composeSnapshot(lastError: null));
 
     try {
-      final entries = await _syncDao.getPendingEntries();
-      if (entries.isEmpty) {
-        _statusController.add(SyncStatus.synced);
-        return;
+      if (retryFailed) {
+        await _syncDao.resetFailedEntries();
       }
 
-      // Track which order_items have been processed as part of an order batch
+      final pendingEntries = await _syncDao.getPendingEntries();
+      final allEntries = await _syncDao.getAllEntries();
       final processedIds = <int>{};
 
-      for (final entry in entries) {
+      for (final entry in pendingEntries) {
         if (processedIds.contains(entry.id)) continue;
 
         try {
           if (entry.targetTable == 'orders') {
-            // Batch: find matching order_items in the pending list
-            final orderPayload =
-                jsonDecode(entry.payload) as Map<String, dynamic>;
-            final orderId = orderPayload['id'] as String;
-
-            final itemEntries = entries.where(
-              (e) =>
-                  e.targetTable == 'order_items' &&
-                  !processedIds.contains(e.id) &&
-                  _getOrderIdFromPayload(e.payload) == orderId,
+            final removedIds = await _processOrderEntry(
+              entry,
+              pendingEntries,
+              allEntries,
             );
-
-            final itemPayloads = itemEntries
-                .map((e) =>
-                    jsonDecode(e.payload) as Map<String, dynamic>)
-                .toList();
-
-            await _orderRemote.insertOrderWithItems(
-              orderPayload,
-              itemPayloads,
-            );
-
-            // Remove all successfully synced entries
-            await _syncDao.removeEntry(entry.id);
-            for (final itemEntry in itemEntries) {
-              processedIds.add(itemEntry.id);
-              await _syncDao.removeEntry(itemEntry.id);
-            }
-          } else if (entry.targetTable == 'order_items') {
-            // Skip — handled as part of order batch above
+            processedIds.addAll(removedIds);
             continue;
-          } else if (entry.targetTable == 'products') {
+          }
+
+          if (entry.targetTable == 'order_items') {
+            continue;
+          }
+
+          if (entry.targetTable == 'products') {
             await _processProductEntry(entry);
             await _syncDao.removeEntry(entry.id);
+
+            final hasQueuedEntries = await _syncDao.hasQueuedRecord(
+              'products',
+              entry.recordId,
+            );
+            if (!hasQueuedEntries) {
+              await _productDao.setProductSynced(entry.recordId, true);
+            }
           }
         } catch (e) {
           debugPrint('[SyncService] Error processing entry ${entry.id}: $e');
@@ -132,20 +218,89 @@ class SyncService {
         }
       }
 
-      final remaining = await _syncDao.getPendingCount();
-      _statusController.add(
-        remaining == 0 ? SyncStatus.synced : SyncStatus.pending,
+      await _syncRepository.pullProducts();
+
+      final completedAt = DateTime.now();
+      await _settingsDao.setValue(
+        'last_sync_at',
+        completedAt.millisecondsSinceEpoch.toString(),
+      );
+      await _settingsDao.setValue('last_sync_error', '');
+      _emitSnapshot(
+        _composeSnapshot(
+          lastSyncAt: completedAt,
+          lastError: null,
+        ),
       );
     } catch (e) {
       debugPrint('[SyncService] syncAll error: $e');
-      _statusController.add(SyncStatus.error);
+      final errorMessage = e.toString();
+      await _settingsDao.setValue('last_sync_error', errorMessage);
+      _emitSnapshot(_composeSnapshot(lastError: errorMessage));
     } finally {
       _isSyncing = false;
+      final entries = await _syncDao.getAllEntries();
+      _refreshSnapshotFromEntries(entries);
     }
   }
 
+  Future<Set<int>> _processOrderEntry(
+    SyncQueueEntry entry,
+    List<SyncQueueEntry> pendingEntries,
+    List<SyncQueueEntry> allEntries,
+  ) async {
+    final entryPayload =
+        Map<String, dynamic>.from(jsonDecode(entry.payload) as Map);
+    final orderId = entryPayload['id'] as String;
+
+    List<Map<String, dynamic>> itemPayloads = [];
+    final inlineItems = entryPayload.remove('items');
+    if (inlineItems is List) {
+      itemPayloads = inlineItems
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    }
+
+    final relatedPendingItemEntries = pendingEntries
+        .where(
+          (queuedEntry) =>
+              queuedEntry.targetTable == 'order_items' &&
+              _getOrderIdFromPayload(queuedEntry.payload) == orderId,
+        )
+        .toList();
+
+    if (itemPayloads.isEmpty) {
+      itemPayloads = relatedPendingItemEntries
+          .map((queuedEntry) => Map<String, dynamic>.from(
+                jsonDecode(queuedEntry.payload) as Map,
+              ))
+          .toList();
+    }
+
+    await _orderRemote.insertOrderWithItems(entryPayload, itemPayloads);
+
+    final relatedEntries = allEntries
+        .where(
+          (queuedEntry) =>
+              (queuedEntry.targetTable == 'orders' &&
+                  queuedEntry.recordId == orderId) ||
+              (queuedEntry.targetTable == 'order_items' &&
+                  _getOrderIdFromPayload(queuedEntry.payload) == orderId),
+        )
+        .toList();
+
+    for (final relatedEntry in relatedEntries) {
+      await _syncDao.removeEntry(relatedEntry.id);
+    }
+
+    await _orderDao.setOrderSynced(orderId, true);
+    return relatedEntries.map((queuedEntry) => queuedEntry.id).toSet();
+  }
+
   Future<void> _processProductEntry(SyncQueueEntry entry) async {
-    final payload = jsonDecode(entry.payload) as Map<String, dynamic>;
+    final payload = Map<String, dynamic>.from(
+      jsonDecode(entry.payload) as Map,
+    );
 
     switch (entry.action) {
       case 'INSERT':
@@ -155,7 +310,7 @@ class SyncService {
           ...payload,
           'is_deleted': false,
           'created_at': payload['created_at'] ?? now,
-          'updated_at': now,
+          'updated_at': payload['updated_at'] ?? now,
         };
         await _productRemote.upsertProduct(upsertPayload);
         break;
@@ -171,6 +326,223 @@ class SyncService {
     }
   }
 
+  void _handleQueueEntriesChanged(List<SyncQueueEntry> entries) {
+    final previousPending = _snapshot.pendingOperations;
+    _refreshSnapshotFromEntries(entries);
+
+    final pendingIncreased = _snapshot.pendingOperations > previousPending;
+    if (pendingIncreased && _shouldAutoSync) {
+      _scheduleSync();
+    }
+  }
+
+  void _handleConnectivityChanged(bool isOnline) {
+    _isOnline = isOnline;
+    _emitSnapshot(_composeSnapshot());
+    if (isOnline && _shouldAutoSync) {
+      _scheduleSync(Duration.zero);
+    }
+  }
+
+  void _refreshSnapshotFromEntries(List<SyncQueueEntry> entries) {
+    final pendingEntries = entries
+        .where((entry) => entry.attempts < 5)
+        .toList();
+    final failedEntries = entries
+        .where((entry) => entry.attempts >= 5)
+        .toList();
+    final latestFailedError = failedEntries.isEmpty
+        ? null
+        : failedEntries.last.lastError;
+
+    _emitSnapshot(
+      _composeSnapshot(
+        pendingOperations: pendingEntries.length,
+        pendingOrders: pendingEntries
+            .where((entry) => entry.targetTable == 'orders')
+            .length,
+        failedOperations: failedEntries.length,
+        lastError: latestFailedError ?? SyncSnapshot._unset,
+      ),
+    );
+  }
+
+  Future<void> _normalizeLegacyProductIds() async {
+    final products = await _productDao.getAllRows();
+    final replacements = <String, String>{};
+
+    for (final product in products) {
+      if (_isUuid(product.id)) continue;
+      replacements[product.id] = const Uuid().v4();
+    }
+
+    if (replacements.isEmpty) return;
+
+    for (final entry in await _syncDao.getAllEntries()) {
+      final updated = _rewriteQueueEntry(entry, replacements);
+      if (updated != null) {
+        await _syncDao.updateEntry(
+          entry.id,
+          recordId: updated.recordId,
+          payload: updated.payload,
+        );
+      }
+    }
+
+    for (final replacement in replacements.entries) {
+      await _orderDao.replaceProductIdReferences(
+        replacement.key,
+        replacement.value,
+      );
+      await _productDao.replaceProductId(
+        replacement.key,
+        replacement.value,
+      );
+    }
+  }
+
+  Future<void> _backfillUnsyncedProducts() async {
+    final unsyncedProducts = await _productDao.getUnsyncedProducts();
+
+    for (final product in unsyncedProducts) {
+      final alreadyQueued = await _syncDao.hasQueuedRecord(
+        'products',
+        product.id,
+      );
+      if (alreadyQueued) continue;
+
+      await _syncDao.addToQueue(SyncQueueCompanion.insert(
+        targetTable: 'products',
+        recordId: product.id,
+        action: 'INSERT',
+        payload: jsonEncode({
+          'id': product.id,
+          'name': product.name,
+          'price': product.price,
+          'category': product.category,
+          'stock_qty': product.stockQty,
+          'barcode': product.barcode,
+          'image_filename': product.imageFilename,
+          'is_deleted': product.isDeleted,
+          'created_at': product.createdAt,
+          'updated_at': product.updatedAt,
+        }),
+        priority: 3,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      ));
+    }
+  }
+
+  _UpdatedQueueEntry? _rewriteQueueEntry(
+    SyncQueueEntry entry,
+    Map<String, String> replacements,
+  ) {
+    String recordId = entry.recordId;
+    var changed = false;
+    final decoded = jsonDecode(entry.payload);
+
+    dynamic rewrite(dynamic value) {
+      if (value is List) {
+        return value.map(rewrite).toList();
+      }
+      if (value is Map) {
+        final updatedMap = <String, dynamic>{};
+        for (final mapEntry in value.entries) {
+          final key = mapEntry.key.toString();
+          var child = rewrite(mapEntry.value);
+          if ((key == 'id' || key == 'product_id') &&
+              child is String &&
+              replacements.containsKey(child)) {
+            child = replacements[child]!;
+            changed = true;
+          }
+          updatedMap[key] = child;
+        }
+        return updatedMap;
+      }
+      return value;
+    }
+
+    final payload = rewrite(decoded);
+
+    if (entry.targetTable == 'products' && replacements.containsKey(recordId)) {
+      recordId = replacements[recordId]!;
+      changed = true;
+    }
+
+    if (!changed) return null;
+    return _UpdatedQueueEntry(
+      recordId: recordId,
+      payload: jsonEncode(payload),
+    );
+  }
+
+  SyncSnapshot _composeSnapshot({
+    int? pendingOperations,
+    int? pendingOrders,
+    int? failedOperations,
+    Object? lastSyncAt = SyncSnapshot._unset,
+    Object? lastError = SyncSnapshot._unset,
+  }) {
+    final nextSnapshot = _snapshot.copyWith(
+      pendingOperations: pendingOperations,
+      pendingOrders: pendingOrders,
+      failedOperations: failedOperations,
+      lastSyncAt: lastSyncAt,
+      lastError: lastError,
+      isOnline: _isOnline,
+      hasCloudSession: _hasCloudSession,
+      isDemo: _isDemo,
+    );
+
+    return nextSnapshot.copyWith(
+      status: _deriveStatus(nextSnapshot),
+    );
+  }
+
+  SyncStatus _deriveStatus(SyncSnapshot snapshot) {
+    if (snapshot.isDemo) return SyncStatus.synced;
+    if (!snapshot.isOnline) return SyncStatus.offline;
+    if (snapshot.failedOperations > 0) return SyncStatus.error;
+    if (_isSyncing) return SyncStatus.syncing;
+    if (snapshot.pendingOperations > 0) return SyncStatus.pending;
+    return SyncStatus.synced;
+  }
+
+  void _scheduleSync([Duration delay = const Duration(seconds: 1)]) {
+    if (!_shouldAutoSync) return;
+
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = Timer(delay, () {
+      unawaited(syncAll());
+    });
+  }
+
+  void _restartPeriodicSync() {
+    _periodicTimer?.cancel();
+    _periodicTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => syncAll(),
+    );
+  }
+
+  bool get _shouldAutoSync =>
+      _started && !_isDemo && _isOnline && _hasCloudSession;
+
+  bool get _hasCloudSession =>
+      SupabaseConfig.isConfigured &&
+      SupabaseConfig.client.auth.currentSession != null;
+
+  bool _hasConnection(List<ConnectivityResult> results) {
+    return results.any((result) => result != ConnectivityResult.none);
+  }
+
+  DateTime? _parseDate(String? value) {
+    final milliseconds = int.tryParse(value ?? '');
+    if (milliseconds == null) return null;
+    return DateTime.fromMillisecondsSinceEpoch(milliseconds);
+  }
+
   String? _getOrderIdFromPayload(String payloadJson) {
     try {
       final payload = jsonDecode(payloadJson) as Map<String, dynamic>;
@@ -180,8 +552,39 @@ class SyncService {
     }
   }
 
+  bool _isUuid(String value) {
+    final uuidPattern = RegExp(
+      r'^[0-9a-fA-F]{8}-'
+      r'[0-9a-fA-F]{4}-'
+      r'[1-5][0-9a-fA-F]{3}-'
+      r'[89abAB][0-9a-fA-F]{3}-'
+      r'[0-9a-fA-F]{12}$',
+    );
+    return uuidPattern.hasMatch(value);
+  }
+
+  void _emitSnapshot(SyncSnapshot snapshot) {
+    _snapshot = snapshot;
+    if (!_snapshotController.isClosed) {
+      _snapshotController.add(snapshot);
+    }
+  }
+
   void dispose() {
     _periodicTimer?.cancel();
-    _statusController.close();
+    _syncDebounceTimer?.cancel();
+    _connectivitySubscription?.cancel();
+    _queueSubscription?.cancel();
+    _snapshotController.close();
   }
+}
+
+class _UpdatedQueueEntry {
+  final String recordId;
+  final String payload;
+
+  const _UpdatedQueueEntry({
+    required this.recordId,
+    required this.payload,
+  });
 }

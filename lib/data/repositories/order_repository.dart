@@ -161,29 +161,22 @@ class OrderRepository {
         'change_amount': changeAmount,
         'previous_hash': previousHash,
         'created_at': nowMs,
+        'items': orderItemCompanions
+            .map((itemCompanion) => {
+                  'id': itemCompanion.id.value,
+                  'order_id': orderId,
+                  'product_id': itemCompanion.productId.value,
+                  'product_name': itemCompanion.productName.value,
+                  'product_price': itemCompanion.productPrice.value,
+                  'quantity': itemCompanion.quantity.value,
+                  'subtotal': itemCompanion.subtotal.value,
+                  'created_at': nowMs,
+                })
+            .toList(),
       }),
       priority: 1,
       createdAt: nowMs,
     ));
-
-    for (final itemCompanion in orderItemCompanions) {
-      await _syncDao.addToQueue(SyncQueueCompanion.insert(
-        targetTable: 'order_items',
-        recordId: itemCompanion.id.value,
-        action: 'INSERT',
-        payload: jsonEncode({
-          'id': itemCompanion.id.value,
-          'order_id': orderId,
-          'product_id': itemCompanion.productId.value,
-          'product_name': itemCompanion.productName.value,
-          'product_price': itemCompanion.productPrice.value,
-          'quantity': itemCompanion.quantity.value,
-          'subtotal': itemCompanion.subtotal.value,
-        }),
-        priority: 2,
-        createdAt: nowMs,
-      ));
-    }
 
     // Return the created order as a domain model
     final items = cartItems

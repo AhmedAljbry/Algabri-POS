@@ -37,9 +37,11 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
+  final Ref _ref;
   final AuthRepository _authRepository;
 
-  AuthNotifier(this._authRepository) : super(const AuthState());
+  AuthNotifier(this._ref, this._authRepository)
+      : super(const AuthState());
 
   Future<bool> signInWithEmail(String email, String password) async {
     if (!SupabaseConfig.isConfigured) return false;
@@ -50,6 +52,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
         password: password,
       );
       if (response.user != null) {
+        final syncService = _ref.read(syncServiceProvider);
+        if (syncService != null) {
+          await syncService.start();
+          syncService.setDemoMode(false);
+          await syncService.syncAll();
+        }
         state = AuthState(
           currentCashierName: email.split('@').first,
           isDemo: false,
@@ -82,6 +90,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> verifyPin(String name, String pin) async {
     final verified = await _authRepository.verifyPin(name, pin);
     if (verified) {
+      final syncService = _ref.read(syncServiceProvider);
+      if (syncService != null) {
+        await syncService.start();
+        syncService.setDemoMode(false);
+        await syncService.syncAll();
+      }
       state = AuthState(
         currentCashierName: name,
         isDemo: false,
@@ -94,6 +108,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   void enterDemoMode() {
+    final syncService = _ref.read(syncServiceProvider);
+    syncService?.setDemoMode(true);
     state = const AuthState(
       currentCashierName: 'Demo User',
       isDemo: true,
@@ -106,11 +122,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (SupabaseConfig.isConfigured) {
       SupabaseConfig.client.auth.signOut();
     }
+    final syncService = _ref.read(syncServiceProvider);
+    syncService?.setDemoMode(false);
     state = const AuthState();
   }
 
   /// Restores auth state from an existing Supabase session (e.g. on app restart).
   void restoreSession(String userId) {
+    final syncService = _ref.read(syncServiceProvider);
+    syncService?.setDemoMode(false);
     state = AuthState(
       currentCashierName: 'Owner',
       isDemo: false,
@@ -126,5 +146,5 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
 final authProvider =
     StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref.read(authRepositoryProvider));
+  return AuthNotifier(ref, ref.read(authRepositoryProvider));
 });

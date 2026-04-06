@@ -52,6 +52,24 @@ class OrderDao extends DatabaseAccessor<AppDatabase> with _$OrderDaoMixin {
     });
   }
 
+  Future<void> setOrderSynced(String orderId, bool isSynced) {
+    return (update(orders)..where((o) => o.id.equals(orderId))).write(
+      OrdersCompanion(isSynced: Value(isSynced)),
+    );
+  }
+
+  Future<void> replaceProductIdReferences(String oldId, String newId) {
+    return customUpdate(
+      'UPDATE order_items SET product_id = ? WHERE product_id = ?',
+      variables: [
+        Variable.withString(newId),
+        Variable.withString(oldId),
+      ],
+      updates: {orderItems},
+      updateKind: UpdateKind.update,
+    );
+  }
+
   Future<int> getOrderCountForDate(DateTime date) {
     final startOfDay = DateTime(date.year, date.month, date.day);
     final endOfDay = startOfDay.add(const Duration(days: 1));

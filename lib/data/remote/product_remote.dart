@@ -6,14 +6,14 @@ class ProductRemote {
   ProductRemote(this._client);
 
   Future<void> upsertProduct(Map<String, dynamic> payload) async {
-    await _client.from('products').upsert(payload);
+    final normalized = Map<String, dynamic>.from(payload);
+    normalized.removeWhere((_, value) => value == null);
+
+    await _client.from('products').upsert(normalized);
   }
 
   Future<void> softDeleteProduct(String id) async {
-    await _client
-        .from('products')
-        .update({'is_deleted': true})
-        .eq('id', id);
+    await _client.from('products').update({'is_deleted': true}).eq('id', id);
   }
 
   Future<void> decrementStock(String productId, int amount) async {

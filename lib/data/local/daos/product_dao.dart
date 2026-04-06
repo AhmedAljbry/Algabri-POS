@@ -24,6 +24,10 @@ class ProductDao extends DatabaseAccessor<AppDatabase>
         .get();
   }
 
+  Future<List<ProductRow>> getAllRows() {
+    return (select(products)..orderBy([(p) => OrderingTerm.asc(p.name)])).get();
+  }
+
   Future<ProductRow?> getById(String id) {
     return (select(products)..where((p) => p.id.equals(id)))
         .getSingleOrNull();
@@ -57,6 +61,24 @@ class ProductDao extends DatabaseAccessor<AppDatabase>
         Variable.withInt(amount),
         Variable.withInt(DateTime.now().millisecondsSinceEpoch),
         Variable.withString(productId),
+      ],
+      updates: {products},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  Future<void> setProductSynced(String productId, bool isSynced) {
+    return (update(products)..where((p) => p.id.equals(productId))).write(
+      ProductsCompanion(isSynced: Value(isSynced)),
+    );
+  }
+
+  Future<void> replaceProductId(String oldId, String newId) {
+    return customUpdate(
+      'UPDATE products SET id = ? WHERE id = ?',
+      variables: [
+        Variable.withString(newId),
+        Variable.withString(oldId),
       ],
       updates: {products},
       updateKind: UpdateKind.update,

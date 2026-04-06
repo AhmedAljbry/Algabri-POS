@@ -430,40 +430,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
+  Future<void> _triggerSyncNow() async {
+    final service = ref.read(syncServiceProvider);
+    if (service != null) {
+      await service.syncAll(retryFailed: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Sync requested'),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Supabase not configured'),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSyncSection() {
-    final syncStatus = ref.watch(syncStatusProvider);
-    final pendingCount = ref.watch(pendingCountProvider);
+    final syncSnapshot = ref.watch(syncSnapshotProvider);
     final authState = ref.watch(authProvider);
     final isOwner = authState.role == 'owner' || authState.isDemo;
-
-    final statusStr = syncStatus.when(
-      data: (status) {
-        switch (status) {
-          case SyncStatus.synced:
-            return 'synced';
-          case SyncStatus.syncing:
-            return 'syncing';
-          case SyncStatus.pending:
-            return 'pending';
-          case SyncStatus.offline:
-            return 'offline';
-          case SyncStatus.error:
-            return 'error';
-        }
-      },
-      loading: () => 'synced',
-      error: (_, __) => 'error',
+    final snapshot = syncSnapshot.maybeWhen(
+      data: (value) => value,
+      orElse: () => ref.read(syncServiceProvider)?.currentSnapshot ??
+          const SyncSnapshot(),
     );
-
-    final count = pendingCount.when(
-      data: (c) => c,
-      loading: () => 0,
-      error: (_, __) => 0,
-    );
-
-    final countColor = count == 0
-        ? NexusTheme.accentGreen
-        : NexusTheme.warningAmber;
 
     return _buildSection(
       title: 'Sync',
@@ -473,65 +477,116 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           icon: Icons.cloud_done_rounded,
           title: 'Status',
           trailing: SyncIndicator(
-            status: statusStr,
-            pendingCount: count,
+            status: _statusToString(snapshot.status),
+            pendingCount: snapshot.pendingOperations,
           ),
         ),
         _buildTile(
           icon: Icons.pending_actions_rounded,
-          title: 'Pending Items',
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 4,
-            ),
-            decoration: BoxDecoration(
-              color: countColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: countColor,
-              ),
-            ),
+          title: 'Pending Orders',
+          trailing: _buildCountPill(
+            count: snapshot.pendingOrders,
+            zeroColor: NexusTheme.accentGreen,
+            nonZeroColor: NexusTheme.warningAmber,
           ),
         ),
+        _buildTile(
+          icon: Icons.sync_alt_rounded,
+          title: 'Pending Operations',
+          trailing: _buildCountPill(
+            count: snapshot.pendingOperations,
+            zeroColor: NexusTheme.accentGreen,
+            nonZeroColor: NexusTheme.warningAmber,
+          ),
+        ),
+        if (snapshot.failedOperations > 0)
+          _buildTile(
+            icon: Icons.error_outline_rounded,
+            title: 'Failed Operations',
+            trailing: _buildCountPill(
+              count: snapshot.failedOperations,
+              zeroColor: NexusTheme.accentGreen,
+              nonZeroColor: NexusTheme.errorRed,
+            ),
+          ),
+        _buildTile(
+          icon: Icons.history_rounded,
+          title: 'Last Sync',
+          subtitle: _formatLastSync(snapshot.lastSyncAt),
+        ),
+        if (!snapshot.hasCloudSession &&
+            snapshot.pendingOperations > 0 &&
+            !snapshot.isDemo)
+          _buildTile(
+            icon: Icons.lock_outline_rounded,
+            title: 'Cloud Session',
+            subtitle: 'Owner login required to upload pending data',
+          ),
+        if (snapshot.lastError != null && snapshot.lastError!.isNotEmpty)
+          _buildTile(
+            icon: Icons.info_outline_rounded,
+            title: 'Last Error',
+            subtitle: snapshot.lastError,
+          ),
         if (isOwner)
           _buildActionTile(
             label: 'Sync Now',
             icon: Icons.sync_rounded,
             color: NexusTheme.primaryBlue,
             onTap: () {
-              final service = ref.read(syncServiceProvider);
-              if (service != null) {
-                service.syncAll();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: const Text('Sync started'),
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                );
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content:
-                        const Text('Supabase not configured'),
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                );
-              }
+              _triggerSyncNow();
             },
           ),
       ],
+    );
+  }
+
+  String _statusToString(SyncStatus status) {
+    switch (status) {
+      case SyncStatus.synced:
+        return 'synced';
+      case SyncStatus.syncing:
+        return 'syncing';
+      case SyncStatus.pending:
+        return 'pending';
+      case SyncStatus.offline:
+        return 'offline';
+      case SyncStatus.error:
+        return 'error';
+    }
+  }
+
+  String _formatLastSync(DateTime? lastSyncAt) {
+    if (lastSyncAt == null) return 'No successful sync yet';
+
+    final local = lastSyncAt.toLocal();
+    final hour = local.hour > 12 ? local.hour - 12 : local.hour;
+    final displayHour = hour == 0 ? 12 : hour;
+    final amPm = local.hour >= 12 ? 'PM' : 'AM';
+    return '${local.day}/${local.month}/${local.year} '
+        '$displayHour:${local.minute.toString().padLeft(2, '0')} $amPm';
+  }
+
+  Widget _buildCountPill({
+    required int count,
+    required Color zeroColor,
+    required Color nonZeroColor,
+  }) {
+    final color = count == 0 ? zeroColor : nonZeroColor;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '$count',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
     );
   }
 
