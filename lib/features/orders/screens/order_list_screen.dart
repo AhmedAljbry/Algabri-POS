@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/models/order_model.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/order_provider.dart';
 
 class OrderListScreen extends ConsumerStatefulWidget {
@@ -43,11 +44,16 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen>
     super.dispose();
   }
 
-  List<Order> _filterOrders(List<Order> allOrders) {
+  List<Order> _filterOrders(List<Order> allOrders, AuthState authState) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
     return allOrders.where((order) {
+      // Cashier role filter
+      if (authState.role == 'cashier' && order.cashierName != authState.currentCashierName) {
+        return false;
+      }
+
       // Date filter
       switch (_selectedFilter) {
         case 'Today':
@@ -74,12 +80,13 @@ class _OrderListScreenState extends ConsumerState<OrderListScreen>
   @override
   Widget build(BuildContext context) {
     final ordersAsync = ref.watch(ordersProvider);
+    final authState = ref.watch(authProvider);
 
     return FadeTransition(
       opacity: _fadeAnimation,
       child: ordersAsync.when(
         data: (orders) {
-          final filtered = _filterOrders(orders);
+          final filtered = _filterOrders(orders, authState);
           return Column(
             children: [
               // Header

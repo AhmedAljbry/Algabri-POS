@@ -243,6 +243,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       return const Center(child: CircularProgressIndicator());
     }
 
+    final isOwner = authState.role == 'owner' || authState.isDemo;
+
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SingleChildScrollView(
@@ -303,22 +305,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ),
                       const SizedBox(height: 16),
 
-                      _buildSection(
-                        title: 'Cashier Profiles',
-                        icon: Icons.group_rounded,
-                        children: [
-                          ..._cashiers.map((cashier) =>
-                              _buildCashierTile(
-                                  cashier.name, cashier.isActive)),
-                          _buildTile(
-                            icon: Icons.person_add_rounded,
-                            title: 'Add Cashier',
-                            iconColor: NexusTheme.primaryBlue,
-                            onTap: _addCashier,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
+                      if (isOwner) ...[
+                        _buildSection(
+                          title: 'Cashier Profiles',
+                          icon: Icons.group_rounded,
+                          children: [
+                            ..._cashiers.map((cashier) =>
+                                _buildCashierTile(
+                                    cashier.name, cashier.isActive)),
+                            _buildTile(
+                              icon: Icons.person_add_rounded,
+                              title: 'Add Cashier',
+                              iconColor: NexusTheme.primaryBlue,
+                              onTap: _addCashier,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ],
 
                       _buildSection(
                         title: 'My PIN',
@@ -346,62 +350,66 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 Expanded(
                   child: Column(
                     children: [
-                      _buildSection(
-                        title: 'Store Information',
-                        icon: Icons.store_rounded,
-                        children: [
-                          _buildTile(
-                            icon: Icons.storefront_rounded,
-                            title: 'Store Name',
-                            subtitle: _storeName,
-                            onTap: _editStoreName,
-                          ),
-                          _buildTile(
-                            icon: Icons.location_on_outlined,
-                            title: 'Address',
-                            subtitle: 'Riyadh, Saudi Arabia',
-                            onTap: () => _showSnackBar(
-                                'Address editing coming soon'),
-                          ),
-                          _buildTile(
-                            icon: Icons.receipt_outlined,
-                            title: 'VAT Number',
-                            subtitle: _vatNumber.isEmpty
-                                ? 'Not set'
-                                : _vatNumber,
-                            onTap: _editVatNumber,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
+                      if (isOwner) ...[
+                        _buildSection(
+                          title: 'Store Information',
+                          icon: Icons.store_rounded,
+                          children: [
+                            _buildTile(
+                              icon: Icons.storefront_rounded,
+                              title: 'Store Name',
+                              subtitle: _storeName,
+                              onTap: _editStoreName,
+                            ),
+                            _buildTile(
+                              icon: Icons.location_on_outlined,
+                              title: 'Address',
+                              subtitle: 'Riyadh, Saudi Arabia',
+                              onTap: () => _showSnackBar(
+                                  'Address editing coming soon'),
+                            ),
+                            _buildTile(
+                              icon: Icons.receipt_outlined,
+                              title: 'VAT Number',
+                              subtitle: _vatNumber.isEmpty
+                                  ? 'Not set'
+                                  : _vatNumber,
+                              onTap: _editVatNumber,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ],
 
                       _buildSyncSection(),
                       const SizedBox(height: 16),
 
-                      _buildSection(
-                        title: 'Demo',
-                        icon: Icons.science_rounded,
-                        children: [
-                          _buildTile(
-                            icon: Icons.refresh_rounded,
-                            title: 'Reset Demo Data',
-                            iconColor: NexusTheme.warningAmber,
-                            onTap: _resetDemo,
-                          ),
-                          _buildTile(
-                            icon: Icons.exit_to_app_rounded,
-                            title: 'Exit Demo',
-                            iconColor: NexusTheme.errorRed,
-                            onTap: () {
-                              ref
-                                  .read(authProvider.notifier)
-                                  .logout();
-                              context.go('/login');
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
+                      if (isOwner) ...[
+                        _buildSection(
+                          title: 'Demo',
+                          icon: Icons.science_rounded,
+                          children: [
+                            _buildTile(
+                              icon: Icons.refresh_rounded,
+                              title: 'Reset Demo Data',
+                              iconColor: NexusTheme.warningAmber,
+                              onTap: _resetDemo,
+                            ),
+                            _buildTile(
+                              icon: Icons.exit_to_app_rounded,
+                              title: 'Exit Demo',
+                              iconColor: NexusTheme.errorRed,
+                              onTap: () {
+                                ref
+                                    .read(authProvider.notifier)
+                                    .logout();
+                                context.go('/login');
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ],
 
                       _buildSection(
                         title: 'About',
