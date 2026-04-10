@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/utils/pdf_generator.dart';
+import '../../../data/local/database_provider.dart';
 import '../providers/checkout_provider.dart';
 
 class SuccessScreen extends ConsumerStatefulWidget {
@@ -197,18 +200,49 @@ class _SuccessScreenState extends ConsumerState<SuccessScreen>
                           width: 280,
                           height: 52,
                           child: OutlinedButton.icon(
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: const Text(
-                                      'Receipt sharing coming soon'),
-                                  behavior: SnackBarBehavior.floating,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                            },
+                            onPressed: order == null
+                                ? null
+                                : () async {
+                                    try {
+                                      final settingsRepo = ref.read(
+                                          settingsRepositoryProvider);
+                                      final storeName = await settingsRepo
+                                          .getStoreName();
+                                      final address = await settingsRepo
+                                          .getStoreAddress();
+                                      final vat = await settingsRepo
+                                          .getVatNumber();
+                                      final bytes =
+                                          await PdfGenerator.generate(
+                                        order: order,
+                                        storeName: storeName,
+                                        storeAddress: address,
+                                        vatNumber: vat,
+                                      );
+                                      await Printing.sharePdf(
+                                        bytes: bytes,
+                                        filename:
+                                            '${order.invoiceNumber}.pdf',
+                                      );
+                                    } catch (e) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              'Failed to generate receipt: $e'),
+                                          backgroundColor:
+                                              NexusTheme.errorRed,
+                                          behavior:
+                                              SnackBarBehavior.floating,
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                      12)),
+                                        ),
+                                      );
+                                    }
+                                  },
                             icon: const Icon(Icons.share_rounded, size: 20),
                             label: const Text(
                               'Share Receipt',

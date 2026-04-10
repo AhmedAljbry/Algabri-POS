@@ -15,6 +15,7 @@ import '../providers/product_provider.dart';
 import '../widgets/cart_panel.dart';
 import '../widgets/category_tabs.dart';
 import '../widgets/product_grid.dart';
+import '../../products/screens/product_form_screen.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
@@ -98,6 +99,31 @@ class _PosScreenState extends ConsumerState<PosScreen>
           ),
         ),
       );
+    }
+  }
+
+  Future<void> _openScanner() async {
+    final result = await context.push<dynamic>('/scanner?mode=pos');
+    if (!mounted || result == null) return;
+    if (result is Map) {
+      if (result['action'] == 'add') {
+        _addToCart(result['product'] as Product);
+      } else if (result['action'] == 'create') {
+        final barcode = result['barcode'] as String;
+        if (!mounted) return;
+        showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => DraggableScrollableSheet(
+            initialChildSize: 0.92,
+            maxChildSize: 0.97,
+            minChildSize: 0.5,
+            builder: (ctx, scroll) =>
+                ProductFormBottomSheet(initialBarcode: barcode),
+          ),
+        );
+      }
     }
   }
 
@@ -326,17 +352,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ],
                 ),
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: const Text('Scanner coming soon'),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    );
-                  },
+                  onPressed: _openScanner,
                   icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
                   label: const Text(
                     'SCAN',

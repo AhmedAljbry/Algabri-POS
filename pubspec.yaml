@@ -39,6 +39,15 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   crypto: ^3.0.6
 
+  # Image picking
+  image_picker: ^1.1.2
+
+  # QR rendering
+  qr_flutter: ^4.1.0
+
+  # Date/time formatting
+  intl: ^0.20.2
+
   # Utilities
   flutter_dotenv: ^5.2.1
   path_provider: ^2.1.5

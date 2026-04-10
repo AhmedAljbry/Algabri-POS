@@ -42,6 +42,13 @@ class ProductDao extends DatabaseAccessor<AppDatabase>
         .write(product);
   }
 
+  Future<ProductRow?> getByBarcode(String barcode) {
+    return (select(products)
+          ..where((p) =>
+              p.barcode.equals(barcode) & p.isDeleted.equals(false)))
+        .getSingleOrNull();
+  }
+
   Future<void> softDelete(String id) {
     final now = DateTime.now().millisecondsSinceEpoch;
     return (update(products)..where((p) => p.id.equals(id))).write(

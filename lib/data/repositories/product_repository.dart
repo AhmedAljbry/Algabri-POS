@@ -33,6 +33,11 @@ class ProductRepository {
     return row == null ? null : _toProduct(row);
   }
 
+  Future<Product?> getByBarcode(String barcode) async {
+    final row = await _productDao.getByBarcode(barcode);
+    return row == null ? null : _toProduct(row);
+  }
+
   Future<void> createProduct(Product product) async {
     _validate(product);
     final now = DateTime.now().millisecondsSinceEpoch;

@@ -70,6 +70,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isTablet = screenWidth > 600;
+
     return Scaffold(
       backgroundColor: NexusTheme.backgroundOffWhite,
       body: Stack(
@@ -78,14 +81,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           _buildBackgroundDecorations(),
 
           // Main content
-          Center(
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: SlideTransition(
-                position: _cardSlideAnimation,
-                child: ScaleTransition(
-                  scale: _cardScaleAnimation,
-                  child: _buildLoginCard(),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: isTablet ? 40 : 20,
+                ),
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: SlideTransition(
+                    position: _cardSlideAnimation,
+                    child: ScaleTransition(
+                      scale: _cardScaleAnimation,
+                      child: _buildLoginCard(screenWidth, isTablet),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -136,10 +147,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  Widget _buildLoginCard() {
+  Widget _buildLoginCard(double screenWidth, bool isTablet) {
     return Container(
-      width: 420,
-      padding: const EdgeInsets.all(36),
+      width: isTablet ? 420 : double.infinity,
+      constraints: const BoxConstraints(maxWidth: 420),
+      padding: EdgeInsets.all(isTablet ? 36 : 24),
       decoration: BoxDecoration(
         color: NexusTheme.surfaceWhite.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(24),

@@ -17,10 +17,22 @@ class CashierDao extends DatabaseAccessor<AppDatabase>
         .get();
   }
 
+  /// Returns ALL cashiers (active + inactive) for owner management view.
+  Future<List<CashierProfileRow>> getAllCashiers() {
+    return (select(cashierProfiles)
+          ..orderBy([(c) => OrderingTerm.asc(c.name)]))
+        .get();
+  }
+
   Future<CashierProfileRow?> getByName(String name) {
     return (select(cashierProfiles)
           ..where(
               (c) => c.name.equals(name) & c.isActive.equals(true)))
+        .getSingleOrNull();
+  }
+
+  Future<CashierProfileRow?> getByNameAny(String name) {
+    return (select(cashierProfiles)..where((c) => c.name.equals(name)))
         .getSingleOrNull();
   }
 
@@ -37,6 +49,26 @@ class CashierDao extends DatabaseAccessor<AppDatabase>
     return (update(cashierProfiles)..where((c) => c.id.equals(id)))
         .write(const CashierProfilesCompanion(
       isActive: Value(false),
+    ));
+  }
+
+  Future<void> reactivateCashier(String id) {
+    return (update(cashierProfiles)..where((c) => c.id.equals(id)))
+        .write(const CashierProfilesCompanion(
+      isActive: Value(true),
+    ));
+  }
+
+  Future<void> updateName(String id, String newName) {
+    return (update(cashierProfiles)..where((c) => c.id.equals(id)))
+        .write(CashierProfilesCompanion(name: Value(newName)));
+  }
+
+  Future<void> updatePin(String id, String hash, String salt) {
+    return (update(cashierProfiles)..where((c) => c.id.equals(id)))
+        .write(CashierProfilesCompanion(
+      pinHash: Value(hash),
+      pinSalt: Value(salt),
     ));
   }
 

@@ -1,17 +1,40 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/models/product_model.dart';
 import '../../../data/local/database_provider.dart';
+import '../../../services/product_image_service.dart';
+
+// ─── Wrapper used by PosScreen for modal bottom-sheet launching ─────────────
+
+/// Wraps [ProductFormScreen] in a rounded container suitable for a
+/// [DraggableScrollableSheet] / modal bottom sheet context.
+class ProductFormBottomSheet extends ConsumerWidget {
+  final String? initialBarcode;
+  const ProductFormBottomSheet({super.key, this.initialBarcode});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      child: ProductFormScreen(initialBarcode: initialBarcode),
+    );
+  }
+}
+
+// ─── Main form screen ────────────────────────────────────────────────────────
 
 class ProductFormScreen extends ConsumerStatefulWidget {
   final Product? product;
+  final String? initialBarcode;
 
-  const ProductFormScreen({super.key, this.product});
+  const ProductFormScreen({super.key, this.product, this.initialBarcode});
 
   @override
   ConsumerState<ProductFormScreen> createState() => _ProductFormScreenState();
@@ -25,6 +48,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   String _selectedCategory = 'Food';
   bool _isSaving = false;
 
+  // Image state
+  String? _imageFilename; // existing filename from DB
+  File? _pendingImageFile; // picked but not yet saved
+  bool _imageRemoved = false;
+
   bool get _isEditMode => widget.product != null;
 
   @override
@@ -32,8 +60,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     super.initState();
     _nameController =
         TextEditingController(text: widget.product?.name ?? '');
-    _barcodeController =
-        TextEditingController(text: widget.product?.barcode ?? '');
+    // Use initialBarcode if provided (from scanner not-found flow)
+    _barcodeController = TextEditingController(
+      text: widget.product?.barcode ??
+          widget.initialBarcode ??
+          '',
+    );
     _priceController = TextEditingController(
       text: widget.product?.price.toStringAsFixed(2) ?? '',
     );
@@ -41,6 +73,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       text: widget.product?.stockQty.toString() ?? '',
     );
     _selectedCategory = widget.product?.category ?? 'Food';
+    _imageFilename = widget.product?.imageFilename;
   }
 
   @override
@@ -73,19 +106,33 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
     setState(() => _isSaving = true);
 
-    final product = Product(
-      id: widget.product?.id ?? '',
-      name: name,
-      barcode: _barcodeController.text.trim().isEmpty
-          ? null
-          : _barcodeController.text.trim(),
-      price: price,
-      category: _selectedCategory,
-      stockQty: stock,
-      imageFilename: widget.product?.imageFilename,
-    );
-
     try {
+      final imageService = ref.read(productImageServiceProvider);
+
+      // Handle image changes
+      String? newFilename = _imageFilename;
+      if (_imageRemoved && _imageFilename != null) {
+        await imageService.deleteImage(_imageFilename!);
+        newFilename = null;
+      } else if (_pendingImageFile != null) {
+        if (_imageFilename != null) {
+          await imageService.deleteImage(_imageFilename!);
+        }
+        newFilename = await imageService.saveImage(_pendingImageFile!);
+      }
+
+      final product = Product(
+        id: widget.product?.id ?? '',
+        name: name,
+        barcode: _barcodeController.text.trim().isEmpty
+            ? null
+            : _barcodeController.text.trim(),
+        price: price,
+        category: _selectedCategory,
+        stockQty: stock,
+        imageFilename: newFilename,
+      );
+
       final repo = ref.read(productRepositoryProvider);
       if (_isEditMode) {
         await repo.updateProduct(product);
@@ -114,6 +161,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   Future<void> _deleteProduct() async {
     setState(() => _isSaving = true);
     try {
+      // Delete local image if present
+      if (_imageFilename != null) {
+        final imageService = ref.read(productImageServiceProvider);
+        await imageService.deleteImage(_imageFilename!);
+      }
       await ref
           .read(productRepositoryProvider)
           .deleteProduct(widget.product!.id);
@@ -144,6 +196,53 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
+  }
+
+  Future<void> _scanBarcode() async {
+    final result = await context.push<String>('/scanner?mode=form');
+    if (result != null && mounted) {
+      setState(() => _barcodeController.text = result);
+    }
+  }
+
+  Future<void> _pickImageFromCamera() async {
+    final imageService = ref.read(productImageServiceProvider);
+    final file = await imageService.pickFromCamera();
+    if (file != null && mounted) {
+      setState(() {
+        _pendingImageFile = file;
+        _imageRemoved = false;
+      });
+    }
+  }
+
+  Future<void> _pickImageFromGallery() async {
+    final imageService = ref.read(productImageServiceProvider);
+    final file = await imageService.pickFromGallery();
+    if (file != null && mounted) {
+      setState(() {
+        _pendingImageFile = file;
+        _imageRemoved = false;
+      });
+    }
+  }
+
+  void _removeImage() {
+    setState(() {
+      _pendingImageFile = null;
+      _imageRemoved = true;
+    });
+  }
+
+  Future<File?> _resolveCurrentImageFile() async {
+    if (_pendingImageFile != null) return _pendingImageFile;
+    if (_imageFilename != null && !_imageRemoved) {
+      final imageService = ref.read(productImageServiceProvider);
+      final path = await imageService.resolveImagePath(_imageFilename!);
+      final f = File(path);
+      if (await f.exists()) return f;
+    }
+    return null;
   }
 
   @override
@@ -247,19 +346,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                 size: 18,
                                 color: NexusTheme.primaryBlue,
                               ),
-                              onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content:
-                                        const Text('Scanner coming soon'),
-                                    behavior: SnackBarBehavior.floating,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                );
-                              },
+                              onPressed: _scanBarcode,
                             ),
                           ),
                         ),
@@ -335,57 +422,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         ),
                         const SizedBox(height: 20),
 
-                        // Image placeholder
+                        // Image picker section
                         _buildLabel('Image', isRequired: false),
                         const SizedBox(height: 8),
-                        GestureDetector(
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text(
-                                    'Image picker coming soon'),
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            );
-                          },
-                          child: Container(
-                            height: 100,
-                            width: 100,
-                            decoration: BoxDecoration(
-                              color: NexusTheme.backgroundOffWhite,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: NexusTheme.textSecondary
-                                    .withValues(alpha: 0.12),
-                                style: BorderStyle.solid,
-                              ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.add_a_photo_rounded,
-                                  size: 28,
-                                  color: NexusTheme.textSecondary
-                                      .withValues(alpha: 0.4),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Add Photo',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: NexusTheme.textSecondary
-                                        .withValues(alpha: 0.5),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        _buildImagePicker(),
                       ],
                     ),
                   ),
@@ -497,6 +537,129 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImagePicker() {
+    return FutureBuilder<File?>(
+      future: _resolveCurrentImageFile(),
+      builder: (context, snapshot) {
+        final imageFile = snapshot.data;
+        final hasImage = imageFile != null;
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Preview box
+            GestureDetector(
+              onTap: _pickImageFromGallery,
+              child: Container(
+                height: 100,
+                width: 100,
+                decoration: BoxDecoration(
+                  color: NexusTheme.backgroundOffWhite,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: NexusTheme.textSecondary.withValues(alpha: 0.12),
+                  ),
+                  image: hasImage
+                      ? DecorationImage(
+                          image: FileImage(imageFile),
+                          fit: BoxFit.cover,
+                        )
+                      : null,
+                ),
+                child: hasImage
+                    ? null
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.add_a_photo_rounded,
+                            size: 28,
+                            color: NexusTheme.textSecondary
+                                .withValues(alpha: 0.4),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Add Photo',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: NexusTheme.textSecondary
+                                  .withValues(alpha: 0.5),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+            const SizedBox(width: 14),
+
+            // Action buttons column
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSmallButton(
+                  icon: Icons.photo_camera_rounded,
+                  label: 'Camera',
+                  onTap: _pickImageFromCamera,
+                ),
+                const SizedBox(height: 8),
+                _buildSmallButton(
+                  icon: Icons.photo_library_rounded,
+                  label: 'Gallery',
+                  onTap: _pickImageFromGallery,
+                ),
+                if (hasImage) ...[
+                  const SizedBox(height: 8),
+                  _buildSmallButton(
+                    icon: Icons.delete_outline_rounded,
+                    label: 'Remove',
+                    onTap: _removeImage,
+                    color: NexusTheme.errorRed,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSmallButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    Color? color,
+  }) {
+    final c = color ?? NexusTheme.primaryBlue;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: c.withValues(alpha: 0.15)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: c),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: c,
+              ),
+            ),
+          ],
         ),
       ),
     );

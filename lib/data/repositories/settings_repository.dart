@@ -36,6 +36,14 @@ class SettingsRepository {
     return _settingsDao.setValue('vat_number', vatNumber);
   }
 
+  Future<String> getStoreAddress() async {
+    return await _settingsDao.getValue('store_address') ?? '';
+  }
+
+  Future<void> setStoreAddress(String address) {
+    return _settingsDao.setValue('store_address', address);
+  }
+
   Future<bool> isDemoMode() async {
     final value = await _settingsDao.getValue('is_demo_mode');
     return value == 'true';

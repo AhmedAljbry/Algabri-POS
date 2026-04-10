@@ -120,36 +120,44 @@ class _PinScreenState extends ConsumerState<PinScreen>
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+    final isShortScreen = screenHeight < 800;
+
     return Scaffold(
       backgroundColor: NexusTheme.backgroundOffWhite,
       body: Stack(
         children: [
           _buildBackgroundDecorations(),
-          Center(
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _buildHeader(),
-                  const SizedBox(height: 40),
-                  _buildPinDots(),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _errorMessage!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: NexusTheme.errorRed,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 40),
-                  _buildNumpad(),
-                  const SizedBox(height: 28),
-                  _buildSwitchUser(),
-                ],
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _buildHeader(isShortScreen),
+                      SizedBox(height: isShortScreen ? 24 : 40),
+                      _buildPinDots(),
+                      if (_errorMessage != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _errorMessage!,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: NexusTheme.errorRed,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      SizedBox(height: isShortScreen ? 24 : 40),
+                      _buildNumpad(isShortScreen),
+                      const SizedBox(height: 28),
+                      _buildSwitchUser(),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -199,12 +207,12 @@ class _PinScreenState extends ConsumerState<PinScreen>
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(bool isShortScreen) {
     return Column(
       children: [
         Container(
-          width: 56,
-          height: 56,
+          width: isShortScreen ? 48 : 56,
+          height: isShortScreen ? 48 : 56,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
@@ -223,19 +231,19 @@ class _PinScreenState extends ConsumerState<PinScreen>
               ),
             ],
           ),
-          child: const Center(
+          child: Center(
             child: Text(
               'N',
               style: TextStyle(
                 color: Colors.white,
-                fontSize: 28,
+                fontSize: isShortScreen ? 24 : 28,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -1,
               ),
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: isShortScreen ? 12 : 20),
         const Text(
           'Welcome back',
           style: TextStyle(
@@ -339,7 +347,7 @@ class _PinScreenState extends ConsumerState<PinScreen>
     );
   }
 
-  Widget _buildNumpad() {
+  Widget _buildNumpad(bool isShortScreen) {
     return Container(
       decoration: BoxDecoration(
         color: NexusTheme.surfaceWhite.withValues(alpha: 0.6),
@@ -353,17 +361,17 @@ class _PinScreenState extends ConsumerState<PinScreen>
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(isShortScreen ? 12 : 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _buildNumRow(['1', '2', '3']),
-                const SizedBox(height: 8),
-                _buildNumRow(['4', '5', '6']),
-                const SizedBox(height: 8),
-                _buildNumRow(['7', '8', '9']),
-                const SizedBox(height: 8),
-                _buildNumRow(['', '0', 'back']),
+                _buildNumRow(['1', '2', '3'], isShortScreen),
+                SizedBox(height: isShortScreen ? 6 : 8),
+                _buildNumRow(['4', '5', '6'], isShortScreen),
+                SizedBox(height: isShortScreen ? 6 : 8),
+                _buildNumRow(['7', '8', '9'], isShortScreen),
+                SizedBox(height: isShortScreen ? 6 : 8),
+                _buildNumRow(['', '0', 'back'], isShortScreen),
               ],
             ),
           ),
@@ -372,33 +380,38 @@ class _PinScreenState extends ConsumerState<PinScreen>
     );
   }
 
-  Widget _buildNumRow(List<String> keys) {
+  Widget _buildNumRow(List<String> keys, bool isShortScreen) {
+    final keyWidth = isShortScreen ? 64.0 : 76.0;
+    final keyHeight = isShortScreen ? 56.0 : 64.0;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: keys.map((key) {
         if (key.isEmpty) {
-          return const SizedBox(width: 76, height: 64);
+          return SizedBox(width: keyWidth, height: keyHeight);
         }
         if (key == 'back') {
           return _buildKeyButton(
             child: Icon(
               Icons.backspace_outlined,
-              size: 22,
+              size: isShortScreen ? 20 : 22,
               color: NexusTheme.textSecondary.withValues(alpha: 0.7),
             ),
             onTap: _onBackspace,
+            isShortScreen: isShortScreen,
           );
         }
         return _buildKeyButton(
           child: Text(
             key,
-            style: const TextStyle(
-              fontSize: 24,
+            style: TextStyle(
+              fontSize: isShortScreen ? 22 : 24,
               fontWeight: FontWeight.w600,
               color: NexusTheme.textPrimary,
             ),
           ),
           onTap: () => _onDigitPressed(key),
+          isShortScreen: isShortScreen,
         );
       }).toList(),
     );
@@ -407,14 +420,18 @@ class _PinScreenState extends ConsumerState<PinScreen>
   Widget _buildKeyButton({
     required Widget child,
     required VoidCallback onTap,
+    required bool isShortScreen,
   }) {
+    final keyWidth = isShortScreen ? 64.0 : 76.0;
+    final keyHeight = isShortScreen ? 56.0 : 64.0;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: _ScaleTapButton(
         onTap: onTap,
         child: Container(
-          width: 64,
-          height: 64,
+          width: keyWidth,
+          height: keyHeight,
           decoration: BoxDecoration(
             color:
                 NexusTheme.backgroundOffWhite.withValues(alpha: 0.7),

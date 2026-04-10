@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/models/order_model.dart';
+import '../../../core/utils/pdf_generator.dart';
+import '../../../core/utils/zatca_tlv.dart';
+import '../../../data/local/database_provider.dart';
 import '../providers/order_provider.dart';
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
@@ -21,6 +26,10 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
 
+  String _storeName = 'Nexus POS';
+  String _storeAddress = '';
+  String _vatNumber = '';
+
   @override
   void initState() {
     super.initState();
@@ -33,6 +42,20 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
       curve: Curves.easeOut,
     );
     _fadeController.forward();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final repo = ref.read(settingsRepositoryProvider);
+    final name = await repo.getStoreName();
+    final address = await repo.getStoreAddress();
+    final vat = await repo.getVatNumber();
+    if (!mounted) return;
+    setState(() {
+      _storeName = name;
+      _storeAddress = address;
+      _vatNumber = vat;
+    });
   }
 
   @override
@@ -176,30 +199,36 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'NEXUS POS',
-                      style: TextStyle(
+                    Text(
+                      _storeName.toUpperCase(),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: NexusTheme.textPrimary,
                         letterSpacing: 1.5,
                       ),
                     ),
-                    const Text(
-                      'My Retail Store',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: NexusTheme.textSecondary,
+                    if (_storeAddress.isNotEmpty) ...[  
+                      const SizedBox(height: 2),
+                      Text(
+                        _storeAddress,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: NexusTheme.textSecondary,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                    ),
-                    Text(
-                      'VAT #: 300000000000003',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: NexusTheme.textSecondary
-                            .withValues(alpha: 0.6),
+                    ],
+                    if (_vatNumber.isNotEmpty) ...[  
+                      Text(
+                        'VAT #: $_vatNumber',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: NexusTheme.textSecondary
+                              .withValues(alpha: 0.6),
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 20),
 
                     // Invoice details
@@ -302,38 +331,33 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
                     ],
                     const SizedBox(height: 20),
 
-                    // QR placeholder
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: NexusTheme.backgroundOffWhite,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: NexusTheme.textSecondary
-                              .withValues(alpha: 0.1),
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.qr_code_rounded,
-                            size: 36,
-                            color: NexusTheme.textSecondary
-                                .withValues(alpha: 0.3),
-                          ),
-                          Text(
-                            'ZATCA',
-                            style: TextStyle(
-                              fontSize: 8,
-                              color: NexusTheme.textSecondary
-                                  .withValues(alpha: 0.4),
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ],
+                    // ZATCA QR code
+                    Builder(builder: (ctx) {
+                      final qrData = ZatcaTlv.toBase64(
+                        sellerName: _storeName,
+                        vatNumber: _vatNumber,
+                        timestamp:
+                            order.createdAt.toUtc().toIso8601String(),
+                        total: order.total.toStringAsFixed(2),
+                        vatAmount:
+                            order.taxAmount.toStringAsFixed(2),
+                      );
+                      return QrImageView(
+                        data: qrData,
+                        version: QrVersions.auto,
+                        size: 100,
+                        errorCorrectionLevel: QrErrorCorrectLevel.M,
+                      );
+                    }),
+                    const SizedBox(height: 4),
+                    Text(
+                      'ZATCA QR',
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: NexusTheme.textSecondary
+                            .withValues(alpha: 0.4),
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -353,18 +377,32 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
                       width: double.infinity,
                       height: 48,
                       child: OutlinedButton.icon(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: const Text(
-                                  'Receipt sharing coming soon'),
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(12),
+                        onPressed: () async {
+                          try {
+                            final bytes = await PdfGenerator.generate(
+                              order: order,
+                              storeName: _storeName,
+                              storeAddress: _storeAddress,
+                              vatNumber: _vatNumber,
+                            );
+                            await Printing.sharePdf(
+                              bytes: bytes,
+                              filename: '${order.invoiceNumber}.pdf',
+                            );
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    'Failed to generate receipt: $e'),
+                                backgroundColor: NexusTheme.errorRed,
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(12)),
                               ),
-                            ),
-                          );
+                            );
+                          }
                         },
                         icon: const Icon(Icons.share_rounded,
                             size: 18),
