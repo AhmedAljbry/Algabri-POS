@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import '../../../shared/widgets/barcode_scanner_dialog.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/constants/app_constants.dart';
@@ -199,7 +199,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   }
 
   Future<void> _scanBarcode() async {
-    final result = await context.push<String>('/scanner?mode=form');
+    final result = await showBarcodeScannerDialog(context);
     if (result != null && mounted) {
       setState(() => _barcodeController.text = result);
     }

@@ -10,7 +10,6 @@ import '../features/orders/screens/order_detail_screen.dart';
 import '../features/orders/screens/order_list_screen.dart';
 import '../features/pos/screens/pos_screen.dart';
 import '../features/products/screens/product_list_screen.dart';
-import '../features/scanner/screens/scanner_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
 import 'shell_screen.dart';
 
@@ -43,23 +42,6 @@ final GoRouter appRouter = GoRouter(
           return FadeTransition(opacity: animation, child: child);
         },
       ),
-    ),
-
-    // --- Scanner route (full-screen, outside shell) ---
-    GoRoute(
-      path: '/scanner',
-      parentNavigatorKey: _rootNavigatorKey,
-      pageBuilder: (context, state) {
-        final modeParam = state.uri.queryParameters['mode'] ?? 'pos';
-        final mode = modeParam == 'form'
-            ? ScannerMode.productFormFill
-            : ScannerMode.posAddToCart;
-        return MaterialPage(
-          key: state.pageKey,
-          fullscreenDialog: true,
-          child: ScannerScreen(mode: mode),
-        );
-      },
     ),
 
     // --- Checkout routes (outside shell, no NavigationRail) ---

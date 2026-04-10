@@ -16,6 +16,7 @@ import '../widgets/cart_panel.dart';
 import '../widgets/category_tabs.dart';
 import '../widgets/product_grid.dart';
 import '../../products/screens/product_form_screen.dart';
+import '../../../shared/widgets/barcode_scanner_dialog.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
@@ -103,27 +104,31 @@ class _PosScreenState extends ConsumerState<PosScreen>
   }
 
   Future<void> _openScanner() async {
-    final result = await context.push<dynamic>('/scanner?mode=pos');
-    if (!mounted || result == null) return;
-    if (result is Map) {
-      if (result['action'] == 'add') {
-        _addToCart(result['product'] as Product);
-      } else if (result['action'] == 'create') {
-        final barcode = result['barcode'] as String;
-        if (!mounted) return;
-        showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => DraggableScrollableSheet(
-            initialChildSize: 0.92,
-            maxChildSize: 0.97,
-            minChildSize: 0.5,
-            builder: (ctx, scroll) =>
-                ProductFormBottomSheet(initialBarcode: barcode),
-          ),
-        );
-      }
+    final barcode = await showBarcodeScannerDialog(context);
+    if (!mounted || barcode == null) return;
+
+    // Look up product by barcode
+    final productRepo = ref.read(productRepositoryProvider);
+    final product = await productRepo.getByBarcode(barcode);
+    if (!mounted) return;
+
+    if (product != null) {
+      _addToCart(product);
+    } else {
+      // Product not found — open creation form with barcode pre-filled
+      HapticFeedback.heavyImpact();
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => DraggableScrollableSheet(
+          initialChildSize: 0.92,
+          maxChildSize: 0.97,
+          minChildSize: 0.5,
+          builder: (ctx, scroll) =>
+              ProductFormBottomSheet(initialBarcode: barcode),
+        ),
+      );
     }
   }
 
