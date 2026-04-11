@@ -42,6 +42,7 @@ class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
     _controller = MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
+      useNewCameraSelector: true,
     );
   }
 
@@ -86,9 +87,14 @@ class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
           // Camera preview — fills entire dialog
           ClipRRect(
             borderRadius: BorderRadius.circular(0),
-            child: MobileScanner(
-              controller: _controller,
-              onDetect: _onDetect,
+            // Manually rotate the camera preview counter-clockwise 90 degrees
+            // to counteract the landscape sensor orientation bug.
+            child: RotatedBox(
+              quarterTurns: 3,
+              child: MobileScanner(
+                controller: _controller,
+                onDetect: _onDetect,
+              ),
             ),
           ),
 
