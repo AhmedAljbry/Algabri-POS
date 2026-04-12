@@ -1,7 +1,6 @@
 import 'package:drift/drift.dart';
 
 import '../core/dummy_data.dart';
-import '../core/utils/pin_hasher.dart';
 import '../data/local/database.dart';
 
 class DemoService {
@@ -34,31 +33,6 @@ class DemoService {
     }
   }
 
-  Future<void> seedDefaultCashiers() async {
-    // Ahmed with PIN 1234
-    final ahmedSalt = PinHasher.generateSalt();
-    final ahmedHash = PinHasher.hashPin('1234', ahmedSalt);
-    await _db.cashierDao.insertCashier(CashierProfilesCompanion.insert(
-      id: 'cashier-ahmed',
-      name: 'Ahmed',
-      pinHash: ahmedHash,
-      pinSalt: ahmedSalt,
-      isActive: const Value(true),
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    ));
-
-    // Sara with PIN 5678
-    final saraSalt = PinHasher.generateSalt();
-    final saraHash = PinHasher.hashPin('5678', saraSalt);
-    await _db.cashierDao.insertCashier(CashierProfilesCompanion.insert(
-      id: 'cashier-sara',
-      name: 'Sara',
-      pinHash: saraHash,
-      pinSalt: saraSalt,
-      isActive: const Value(true),
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    ));
-  }
 
   Future<void> seedDefaultSettings() async {
     await _db.settingsDao.setValue('store_name', 'Nexus POS');
@@ -69,7 +43,6 @@ class DemoService {
 
   Future<void> seedAll() async {
     await seedProducts();
-    await seedDefaultCashiers();
     await seedDefaultSettings();
   }
 

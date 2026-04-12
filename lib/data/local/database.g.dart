@@ -2066,9 +2066,15 @@ class $CashierProfilesTable extends CashierProfiles
   late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
       'created_at', aliasedName, false,
       type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
   @override
   List<GeneratedColumn> get $columns =>
-      [id, name, pinHash, pinSalt, isActive, createdAt];
+      [id, name, pinHash, pinSalt, isActive, createdAt, updatedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2112,6 +2118,12 @@ class $CashierProfilesTable extends CashierProfiles
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
     return context;
   }
 
@@ -2133,6 +2145,8 @@ class $CashierProfilesTable extends CashierProfiles
           .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!,
     );
   }
 
@@ -2150,13 +2164,15 @@ class CashierProfileRow extends DataClass
   final String pinSalt;
   final bool isActive;
   final int createdAt;
+  final int updatedAt;
   const CashierProfileRow(
       {required this.id,
       required this.name,
       required this.pinHash,
       required this.pinSalt,
       required this.isActive,
-      required this.createdAt});
+      required this.createdAt,
+      required this.updatedAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2166,6 +2182,7 @@ class CashierProfileRow extends DataClass
     map['pin_salt'] = Variable<String>(pinSalt);
     map['is_active'] = Variable<bool>(isActive);
     map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
     return map;
   }
 
@@ -2177,6 +2194,7 @@ class CashierProfileRow extends DataClass
       pinSalt: Value(pinSalt),
       isActive: Value(isActive),
       createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
     );
   }
 
@@ -2190,6 +2208,7 @@ class CashierProfileRow extends DataClass
       pinSalt: serializer.fromJson<String>(json['pinSalt']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
     );
   }
   @override
@@ -2202,6 +2221,7 @@ class CashierProfileRow extends DataClass
       'pinSalt': serializer.toJson<String>(pinSalt),
       'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
     };
   }
 
@@ -2211,7 +2231,8 @@ class CashierProfileRow extends DataClass
           String? pinHash,
           String? pinSalt,
           bool? isActive,
-          int? createdAt}) =>
+          int? createdAt,
+          int? updatedAt}) =>
       CashierProfileRow(
         id: id ?? this.id,
         name: name ?? this.name,
@@ -2219,6 +2240,7 @@ class CashierProfileRow extends DataClass
         pinSalt: pinSalt ?? this.pinSalt,
         isActive: isActive ?? this.isActive,
         createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
       );
   CashierProfileRow copyWithCompanion(CashierProfilesCompanion data) {
     return CashierProfileRow(
@@ -2228,6 +2250,7 @@ class CashierProfileRow extends DataClass
       pinSalt: data.pinSalt.present ? data.pinSalt.value : this.pinSalt,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -2239,14 +2262,15 @@ class CashierProfileRow extends DataClass
           ..write('pinHash: $pinHash, ')
           ..write('pinSalt: $pinSalt, ')
           ..write('isActive: $isActive, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, name, pinHash, pinSalt, isActive, createdAt);
+      Object.hash(id, name, pinHash, pinSalt, isActive, createdAt, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2256,7 +2280,8 @@ class CashierProfileRow extends DataClass
           other.pinHash == this.pinHash &&
           other.pinSalt == this.pinSalt &&
           other.isActive == this.isActive &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
@@ -2266,6 +2291,7 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
   final Value<String> pinSalt;
   final Value<bool> isActive;
   final Value<int> createdAt;
+  final Value<int> updatedAt;
   final Value<int> rowid;
   const CashierProfilesCompanion({
     this.id = const Value.absent(),
@@ -2274,6 +2300,7 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
     this.pinSalt = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CashierProfilesCompanion.insert({
@@ -2283,12 +2310,14 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
     required String pinSalt,
     this.isActive = const Value.absent(),
     required int createdAt,
+    required int updatedAt,
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         name = Value(name),
         pinHash = Value(pinHash),
         pinSalt = Value(pinSalt),
-        createdAt = Value(createdAt);
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
   static Insertable<CashierProfileRow> custom({
     Expression<String>? id,
     Expression<String>? name,
@@ -2296,6 +2325,7 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
     Expression<String>? pinSalt,
     Expression<bool>? isActive,
     Expression<int>? createdAt,
+    Expression<int>? updatedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2305,6 +2335,7 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
       if (pinSalt != null) 'pin_salt': pinSalt,
       if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2316,6 +2347,7 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
       Value<String>? pinSalt,
       Value<bool>? isActive,
       Value<int>? createdAt,
+      Value<int>? updatedAt,
       Value<int>? rowid}) {
     return CashierProfilesCompanion(
       id: id ?? this.id,
@@ -2324,6 +2356,7 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
       pinSalt: pinSalt ?? this.pinSalt,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2349,6 +2382,9 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2364,6 +2400,7 @@ class CashierProfilesCompanion extends UpdateCompanion<CashierProfileRow> {
           ..write('pinSalt: $pinSalt, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3557,6 +3594,7 @@ typedef $$CashierProfilesTableCreateCompanionBuilder = CashierProfilesCompanion
   required String pinSalt,
   Value<bool> isActive,
   required int createdAt,
+  required int updatedAt,
   Value<int> rowid,
 });
 typedef $$CashierProfilesTableUpdateCompanionBuilder = CashierProfilesCompanion
@@ -3567,6 +3605,7 @@ typedef $$CashierProfilesTableUpdateCompanionBuilder = CashierProfilesCompanion
   Value<String> pinSalt,
   Value<bool> isActive,
   Value<int> createdAt,
+  Value<int> updatedAt,
   Value<int> rowid,
 });
 
@@ -3596,6 +3635,9 @@ class $$CashierProfilesTableFilterComposer
 
   ColumnFilters<int> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
 }
 
 class $$CashierProfilesTableOrderingComposer
@@ -3624,6 +3666,9 @@ class $$CashierProfilesTableOrderingComposer
 
   ColumnOrderings<int> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
 }
 
 class $$CashierProfilesTableAnnotationComposer
@@ -3652,6 +3697,9 @@ class $$CashierProfilesTableAnnotationComposer
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 }
 
 class $$CashierProfilesTableTableManager extends RootTableManager<
@@ -3687,6 +3735,7 @@ class $$CashierProfilesTableTableManager extends RootTableManager<
             Value<String> pinSalt = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
             Value<int> createdAt = const Value.absent(),
+            Value<int> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               CashierProfilesCompanion(
@@ -3696,6 +3745,7 @@ class $$CashierProfilesTableTableManager extends RootTableManager<
             pinSalt: pinSalt,
             isActive: isActive,
             createdAt: createdAt,
+            updatedAt: updatedAt,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -3705,6 +3755,7 @@ class $$CashierProfilesTableTableManager extends RootTableManager<
             required String pinSalt,
             Value<bool> isActive = const Value.absent(),
             required int createdAt,
+            required int updatedAt,
             Value<int> rowid = const Value.absent(),
           }) =>
               CashierProfilesCompanion.insert(
@@ -3714,6 +3765,7 @@ class $$CashierProfilesTableTableManager extends RootTableManager<
             pinSalt: pinSalt,
             isActive: isActive,
             createdAt: createdAt,
+            updatedAt: updatedAt,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

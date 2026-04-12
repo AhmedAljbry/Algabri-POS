@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../auth/providers/auth_provider.dart';
+
 import '../../../app/theme.dart';
 import '../../../core/models/product_model.dart';
 import '../../../data/local/database_provider.dart';
@@ -115,19 +117,52 @@ class _PosScreenState extends ConsumerState<PosScreen>
     if (product != null) {
       _addToCart(product);
     } else {
-      // Product not found — open creation form with barcode pre-filled
+      // Product not found — cashiers cannot create products
+      final authState = ref.read(authProvider);
+      if (authState.role == 'cashier') {
+        HapticFeedback.heavyImpact();
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Product not found',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(milliseconds: 1500),
+            backgroundColor: NexusTheme.warningAmber,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+        return;
+      }
+
+      // Owner / Demo — open the same slide-from-right drawer used on Products page
       HapticFeedback.heavyImpact();
-      showModalBottomSheet(
+      showGeneralDialog(
         context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => DraggableScrollableSheet(
-          initialChildSize: 0.92,
-          maxChildSize: 0.97,
-          minChildSize: 0.5,
-          builder: (ctx, scroll) =>
-              ProductFormBottomSheet(initialBarcode: barcode),
-        ),
+        barrierDismissible: true,
+        barrierLabel: 'Product Form',
+        barrierColor: Colors.black.withValues(alpha: 0.3),
+        transitionDuration: const Duration(milliseconds: 350),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return Align(
+            alignment: Alignment.centerRight,
+            child: ProductFormScreen(initialBarcode: barcode),
+          );
+        },
+        transitionBuilder: (context, animation, secondaryAnimation, child) {
+          final offsetAnimation = Tween<Offset>(
+            begin: const Offset(1.0, 0.0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          ));
+          return SlideTransition(position: offsetAnimation, child: child);
+        },
       );
     }
   }

@@ -24,6 +24,11 @@ class CashierDao extends DatabaseAccessor<AppDatabase>
         .get();
   }
 
+  /// Returns ALL cashiers for sync backfill purposes.
+  Future<List<CashierProfileRow>> getAllCashiersForSync() {
+    return select(cashierProfiles).get();
+  }
+
   Future<CashierProfileRow?> getByName(String name) {
     return (select(cashierProfiles)
           ..where(
@@ -43,6 +48,11 @@ class CashierDao extends DatabaseAccessor<AppDatabase>
 
   Future<void> insertCashier(CashierProfilesCompanion cashier) {
     return into(cashierProfiles).insert(cashier);
+  }
+
+  /// Upserts a cashier received from the server (Last-Write-Wins by updatedAt).
+  Future<void> upsertCashier(CashierProfilesCompanion cashier) {
+    return into(cashierProfiles).insertOnConflictUpdate(cashier);
   }
 
   Future<void> deactivateCashier(String id) {

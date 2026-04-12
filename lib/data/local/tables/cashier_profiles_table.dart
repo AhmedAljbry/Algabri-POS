@@ -9,6 +9,7 @@ class CashierProfiles extends Table {
   BoolColumn get isActive =>
       boolean().withDefault(const Constant(true))();
   IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
 
   @override
   Set<Column> get primaryKey => {id};

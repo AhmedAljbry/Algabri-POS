@@ -37,9 +37,23 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            // Add updated_at to cashier_profiles for cross-device sync (LWW).
+            await customStatement(
+              'ALTER TABLE cashier_profiles ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+        },
+      );
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'nexus_pos');
   }
 }
+

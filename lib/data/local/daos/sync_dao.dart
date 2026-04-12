@@ -117,4 +117,15 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
       ),
     );
   }
+
+  /// Removes all pending (not yet failed) entries for a given table + recordId.
+  /// Used to deduplicate before re-enqueueing an updated record.
+  Future<void> removePendingForRecord(String table, String recordId) {
+    return (delete(syncQueue)
+          ..where((s) =>
+              s.targetTable.equals(table) &
+              s.recordId.equals(recordId) &
+              s.attempts.isSmallerThanValue(5)))
+        .go();
+  }
 }

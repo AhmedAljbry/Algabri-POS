@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/sync_service.dart';
+import '../remote/cashier_remote.dart';
 import '../remote/order_remote.dart';
 import '../remote/product_remote.dart';
 import '../remote/supabase_config.dart';
@@ -30,7 +31,10 @@ final orderRepositoryProvider = Provider<OrderRepository>((ref) {
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepository(ref.watch(databaseProvider));
+  return AuthRepository(
+    ref.watch(databaseProvider),
+    ref.watch(syncDaoProvider),
+  );
 });
 
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
@@ -53,12 +57,32 @@ final orderRemoteProvider = Provider<OrderRemote?>((ref) {
   return OrderRemote(SupabaseConfig.client);
 });
 
+final cashierRemoteProvider = Provider<CashierRemote?>((ref) {
+  if (!SupabaseConfig.isConfigured) return null;
+  return CashierRemote(SupabaseConfig.client);
+});
+
+final syncRepositoryProvider = Provider<SyncRepository?>((ref) {
+  final productRemote = ref.watch(productRemoteProvider);
+  final cashierRemote = ref.watch(cashierRemoteProvider);
+  if (productRemote == null || cashierRemote == null) return null;
+  return SyncRepository(
+    db: ref.watch(databaseProvider),
+    productRemote: productRemote,
+    cashierRemote: cashierRemote,
+  );
+});
+
 final syncServiceProvider = Provider<SyncService?>((ref) {
   final db = ref.watch(databaseProvider);
   final productRemote = ref.watch(productRemoteProvider);
   final orderRemote = ref.watch(orderRemoteProvider);
+  final cashierRemote = ref.watch(cashierRemoteProvider);
   final syncRepository = ref.watch(syncRepositoryProvider);
-  if (productRemote == null || orderRemote == null || syncRepository == null) {
+  if (productRemote == null ||
+      orderRemote == null ||
+      cashierRemote == null ||
+      syncRepository == null) {
     return null;
   }
 
@@ -67,6 +91,7 @@ final syncServiceProvider = Provider<SyncService?>((ref) {
     syncDao: ref.watch(syncDaoProvider),
     productRemote: productRemote,
     orderRemote: orderRemote,
+    cashierRemote: cashierRemote,
     syncRepository: syncRepository,
   );
   ref.onDispose(() => service.dispose());
@@ -81,13 +106,4 @@ final syncSnapshotProvider = StreamProvider<SyncSnapshot>((ref) async* {
   }
   yield service.currentSnapshot;
   yield* service.snapshotStream;
-});
-
-final syncRepositoryProvider = Provider<SyncRepository?>((ref) {
-  final productRemote = ref.watch(productRemoteProvider);
-  if (productRemote == null) return null;
-  return SyncRepository(
-    db: ref.watch(databaseProvider),
-    productRemote: productRemote,
-  );
 });

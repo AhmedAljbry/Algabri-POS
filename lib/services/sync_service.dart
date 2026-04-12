@@ -6,10 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/local/database.dart';
+import '../data/local/daos/cashier_dao.dart';
 import '../data/local/daos/order_dao.dart';
 import '../data/local/daos/product_dao.dart';
 import '../data/local/daos/settings_dao.dart';
 import '../data/local/daos/sync_dao.dart';
+import '../data/remote/cashier_remote.dart';
 import '../data/remote/order_remote.dart';
 import '../data/remote/product_remote.dart';
 import '../data/remote/supabase_config.dart';
@@ -75,9 +77,11 @@ class SyncService {
   final SyncDao _syncDao;
   final OrderDao _orderDao;
   final ProductDao _productDao;
+  final CashierDao _cashierDao;
   final SettingsDao _settingsDao;
   final ProductRemote _productRemote;
   final OrderRemote _orderRemote;
+  final CashierRemote _cashierRemote;
   final SyncRepository _syncRepository;
 
   bool _isSyncing = false;
@@ -101,13 +105,16 @@ class SyncService {
     required SyncDao syncDao,
     required ProductRemote productRemote,
     required OrderRemote orderRemote,
+    required CashierRemote cashierRemote,
     required SyncRepository syncRepository,
   })  : _syncDao = syncDao,
         _orderDao = db.orderDao,
         _productDao = db.productDao,
+        _cashierDao = db.cashierDao,
         _settingsDao = db.settingsDao,
         _productRemote = productRemote,
         _orderRemote = orderRemote,
+        _cashierRemote = cashierRemote,
         _syncRepository = syncRepository;
 
   Future<void> start() async {
@@ -119,6 +126,7 @@ class SyncService {
 
     await _normalizeLegacyProductIds();
     await _backfillUnsyncedProducts();
+    await _backfillUnsyncedCashiers();
 
     final lastSyncAtValue = await _settingsDao.getValue('last_sync_at');
     final lastError = await _settingsDao.getValue('last_sync_error');
@@ -212,6 +220,13 @@ class SyncService {
               await _productDao.setProductSynced(entry.recordId, true);
             }
           }
+
+          if (entry.targetTable == 'cashier_profiles') {
+            await _cashierRemote.upsertCashier(
+              Map<String, dynamic>.from(jsonDecode(entry.payload) as Map),
+            );
+            await _syncDao.removeEntry(entry.id);
+          }
         } catch (e) {
           debugPrint('[SyncService] Error processing entry ${entry.id}: $e');
           await _syncDao.markAttempt(entry.id, e.toString());
@@ -219,6 +234,7 @@ class SyncService {
       }
 
       await _syncRepository.pullProducts();
+      await _syncRepository.pullCashiers();
 
       final completedAt = DateTime.now();
       await _settingsDao.setValue(
@@ -428,6 +444,37 @@ class SyncService {
           'updated_at': product.updatedAt,
         }),
         priority: 3,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      ));
+    }
+  }
+
+  /// Backfills any local cashiers that don't yet have a sync queue entry,
+  /// so they get pushed to the cloud on the next sync cycle.
+  Future<void> _backfillUnsyncedCashiers() async {
+    final allCashiers = await _cashierDao.getAllCashiersForSync();
+
+    for (final cashier in allCashiers) {
+      final alreadyQueued = await _syncDao.hasQueuedRecord(
+        'cashier_profiles',
+        cashier.id,
+      );
+      if (alreadyQueued) continue;
+
+      await _syncDao.addToQueue(SyncQueueCompanion.insert(
+        targetTable: 'cashier_profiles',
+        recordId: cashier.id,
+        action: 'INSERT',
+        payload: jsonEncode({
+          'id': cashier.id,
+          'name': cashier.name,
+          'pin_hash': cashier.pinHash,
+          'pin_salt': cashier.pinSalt,
+          'is_active': cashier.isActive,
+          'created_at': cashier.createdAt,
+          'updated_at': cashier.updatedAt,
+        }),
+        priority: 5,
         createdAt: DateTime.now().millisecondsSinceEpoch,
       ));
     }
