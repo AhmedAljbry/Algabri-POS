@@ -4,17 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/local/database_provider.dart';
 import '../data/remote/supabase_config.dart';
 import '../features/auth/providers/auth_provider.dart';
-import '../services/demo_service.dart';
-
-final demoServiceProvider = Provider<DemoService>((ref) {
-  return DemoService(ref.watch(databaseProvider));
-});
 
 final appStartupProvider = FutureProvider<void>((ref) async {
-  final demoService = ref.read(demoServiceProvider);
-  final isEmpty = await demoService.isDatabaseEmpty();
-  if (isEmpty) {
-    await demoService.seedAll();
+  final db = ref.read(databaseProvider);
+  final settingsDao = db.settingsDao;
+
+  // First-run: seed default settings if not yet present
+  final storeName = await settingsDao.getValue('store_name');
+  if (storeName == null) {
+    await settingsDao.setValue('store_name', 'Nexus POS');
+    await settingsDao.setValue('vat_number', '');
+    await settingsDao.setValue('invoice_counter', '0');
   }
 
   // Restore Supabase session if user was previously signed in

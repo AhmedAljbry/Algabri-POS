@@ -37,7 +37,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -48,6 +48,9 @@ class AppDatabase extends _$AppDatabase {
             await customStatement(
               'ALTER TABLE cashier_profiles ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
             );
+          }
+          if (from < 3) {
+            await m.addColumn(products, products.imageUrl);
           }
         },
       );

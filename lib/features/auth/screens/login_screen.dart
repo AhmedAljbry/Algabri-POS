@@ -348,57 +348,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ),
               const SizedBox(height: 24),
 
-              // Divider with "or"
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 1,
-                      color: NexusTheme.textSecondary
-                          .withValues(alpha: 0.15),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'or',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: NexusTheme.textSecondary
-                            .withValues(alpha: 0.5),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Container(
-                      height: 1,
-                      color: NexusTheme.textSecondary
-                          .withValues(alpha: 0.15),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-
               // Cashier Login button
               _buildOutlinedButton(
                 label: 'Cashier Login',
                 icon: Icons.pin_outlined,
                 color: NexusTheme.primaryBlue,
                 onPressed: () => context.go('/pin'),
-              ),
-              const SizedBox(height: 12),
-
-              // Try Demo button
-              _buildOutlinedButton(
-                label: 'Try Demo',
-                icon: Icons.play_circle_outline_rounded,
-                color: NexusTheme.accentGreen,
-                onPressed: () {
-                  ref.read(authProvider.notifier).enterDemoMode();
-                  context.go('/pos');
-                },
               ),
             ],
           ),

@@ -51,6 +51,7 @@ class ProductRepository {
       stockQty: Value(product.stockQty),
       barcode: Value(product.barcode),
       imageFilename: Value(product.imageFilename),
+      imageUrl: Value(product.imageUrl),
       isDeleted: const Value(false),
       isSynced: const Value(false),
       createdAt: now,
@@ -65,6 +66,7 @@ class ProductRepository {
       'stock_qty': product.stockQty,
       'barcode': product.barcode,
       'image_filename': product.imageFilename,
+      'image_url': product.imageUrl,
     });
   }
 
@@ -80,6 +82,7 @@ class ProductRepository {
       stockQty: Value(product.stockQty),
       barcode: Value(product.barcode),
       imageFilename: Value(product.imageFilename),
+      imageUrl: Value(product.imageUrl),
       isSynced: const Value(false),
       updatedAt: Value(now),
     ));
@@ -92,6 +95,7 @@ class ProductRepository {
       'stock_qty': product.stockQty,
       'barcode': product.barcode,
       'image_filename': product.imageFilename,
+      'image_url': product.imageUrl,
     });
   }
 
@@ -150,6 +154,7 @@ class ProductRepository {
       category: row.category,
       stockQty: row.stockQty,
       imageFilename: row.imageFilename,
+      imageUrl: row.imageUrl,
       isDeleted: row.isDeleted,
     );
   }

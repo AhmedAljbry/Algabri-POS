@@ -48,6 +48,9 @@ dependencies:
   # Date/time formatting
   intl: ^0.20.2
 
+  # Image caching
+  cached_network_image: ^3.4.1
+
   # Utilities
   flutter_dotenv: ^5.2.1
   path_provider: ^2.1.5

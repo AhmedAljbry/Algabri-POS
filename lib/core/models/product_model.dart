@@ -10,6 +10,7 @@ class Product {
   final String category;
   final int stockQty;
   final String? imageFilename;
+  final String? imageUrl;
   final bool isDeleted;
 
   const Product({
@@ -20,6 +21,7 @@ class Product {
     required this.category,
     required this.stockQty,
     this.imageFilename,
+    this.imageUrl,
     this.isDeleted = false,
   });
 
@@ -37,6 +39,7 @@ class Product {
     String? category,
     int? stockQty,
     String? imageFilename,
+    String? imageUrl,
     bool? isDeleted,
   }) {
     return Product(
@@ -47,6 +50,7 @@ class Product {
       category: category ?? this.category,
       stockQty: stockQty ?? this.stockQty,
       imageFilename: imageFilename ?? this.imageFilename,
+      imageUrl: imageUrl ?? this.imageUrl,
       isDeleted: isDeleted ?? this.isDeleted,
     );
   }

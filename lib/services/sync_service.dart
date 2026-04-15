@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -16,6 +17,7 @@ import '../data/remote/order_remote.dart';
 import '../data/remote/product_remote.dart';
 import '../data/remote/supabase_config.dart';
 import '../data/repositories/sync_repository.dart';
+import 'product_image_service.dart';
 
 enum SyncStatus { synced, syncing, pending, offline, error }
 
@@ -30,7 +32,6 @@ class SyncSnapshot {
   final String? lastError;
   final bool isOnline;
   final bool hasCloudSession;
-  final bool isDemo;
 
   const SyncSnapshot({
     this.status = SyncStatus.synced,
@@ -41,7 +42,6 @@ class SyncSnapshot {
     this.lastError,
     this.isOnline = true,
     this.hasCloudSession = false,
-    this.isDemo = false,
   });
 
   SyncSnapshot copyWith({
@@ -53,7 +53,6 @@ class SyncSnapshot {
     Object? lastError = _unset,
     bool? isOnline,
     bool? hasCloudSession,
-    bool? isDemo,
   }) {
     return SyncSnapshot(
       status: status ?? this.status,
@@ -68,7 +67,6 @@ class SyncSnapshot {
           : lastError as String?,
       isOnline: isOnline ?? this.isOnline,
       hasCloudSession: hasCloudSession ?? this.hasCloudSession,
-      isDemo: isDemo ?? this.isDemo,
     );
   }
 }
@@ -85,7 +83,6 @@ class SyncService {
   final SyncRepository _syncRepository;
 
   bool _isSyncing = false;
-  bool _isDemo = false;
   bool _isOnline = true;
   bool _started = false;
 
@@ -139,7 +136,6 @@ class SyncService {
       lastError: (lastError == null || lastError.isEmpty) ? null : lastError,
       isOnline: _isOnline,
       hasCloudSession: _hasCloudSession,
-      isDemo: _isDemo,
     );
     _refreshSnapshotFromEntries(initialEntries);
 
@@ -156,16 +152,8 @@ class SyncService {
     }
   }
 
-  void setDemoMode(bool isDemo) {
-    _isDemo = isDemo;
-    if (isDemo) {
-      _syncDebounceTimer?.cancel();
-    }
-    _emitSnapshot(_composeSnapshot());
-  }
-
   Future<void> syncAll({bool retryFailed = false}) async {
-    if (_isSyncing || _isDemo || !_isOnline) {
+    if (_isSyncing || !_isOnline) {
       _emitSnapshot(_composeSnapshot());
       return;
     }
@@ -322,11 +310,29 @@ class SyncService {
       case 'INSERT':
       case 'UPDATE':
         final now = DateTime.now().millisecondsSinceEpoch;
+        
+        String? imageUrl = payload['image_url'] as String?;
+        final imageFilename = payload['image_filename'] as String?;
+
+        if (imageUrl == null && imageFilename != null) {
+          try {
+            final imageService = ProductImageService();
+            imageUrl = await imageService.uploadToSupabase(imageFilename);
+            await _productDao.updateProduct(ProductsCompanion(
+              id: Value(payload['id'] as String),
+              imageUrl: Value(imageUrl),
+            ));
+          } catch (e) {
+            debugPrint('[SyncService] Failed to upload product image: $e');
+          }
+        }
+
         final upsertPayload = {
           ...payload,
           'is_deleted': false,
           'created_at': payload['created_at'] ?? now,
           'updated_at': payload['updated_at'] ?? now,
+          if (imageUrl != null) 'image_url': imageUrl,
         };
         await _productRemote.upsertProduct(upsertPayload);
         break;
@@ -439,6 +445,7 @@ class SyncService {
           'stock_qty': product.stockQty,
           'barcode': product.barcode,
           'image_filename': product.imageFilename,
+          'image_url': product.imageUrl,
           'is_deleted': product.isDeleted,
           'created_at': product.createdAt,
           'updated_at': product.updatedAt,
@@ -539,7 +546,6 @@ class SyncService {
       lastError: lastError,
       isOnline: _isOnline,
       hasCloudSession: _hasCloudSession,
-      isDemo: _isDemo,
     );
 
     return nextSnapshot.copyWith(
@@ -548,7 +554,6 @@ class SyncService {
   }
 
   SyncStatus _deriveStatus(SyncSnapshot snapshot) {
-    if (snapshot.isDemo) return SyncStatus.synced;
     if (!snapshot.isOnline) return SyncStatus.offline;
     if (snapshot.failedOperations > 0) return SyncStatus.error;
     if (_isSyncing) return SyncStatus.syncing;
@@ -574,7 +579,7 @@ class SyncService {
   }
 
   bool get _shouldAutoSync =>
-      _started && !_isDemo && _isOnline && _hasCloudSession;
+      _started && _isOnline && _hasCloudSession;
 
   bool get _hasCloudSession =>
       SupabaseConfig.isConfigured &&

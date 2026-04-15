@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import '../../../shared/widgets/barcode_scanner_dialog.dart';
 
 import '../../../app/theme.dart';
@@ -121,8 +122,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         newFilename = await imageService.saveImage(_pendingImageFile!);
       }
 
-      final product = Product(
-        id: widget.product?.id ?? '',
+      final id = widget.product?.id ?? const Uuid().v4();
+      Product product = Product(
+        id: id,
         name: name,
         barcode: _barcodeController.text.trim().isEmpty
             ? null
@@ -131,6 +133,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         category: _selectedCategory,
         stockQty: stock,
         imageFilename: newFilename,
+        imageUrl: _imageRemoved ? null : widget.product?.imageUrl,
       );
 
       final repo = ref.read(productRepositoryProvider);
@@ -138,6 +141,16 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         await repo.updateProduct(product);
       } else {
         await repo.createProduct(product);
+      }
+
+      if (newFilename != null && (_pendingImageFile != null || product.imageUrl == null)) {
+        try {
+          final imageUrl = await imageService.uploadToSupabase(newFilename);
+          product = product.copyWith(imageUrl: imageUrl);
+          await repo.updateProduct(product);
+        } catch (e) {
+          debugPrint('Upload failed: $e');
+        }
       }
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -165,6 +178,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       if (_imageFilename != null) {
         final imageService = ref.read(productImageServiceProvider);
         await imageService.deleteImage(_imageFilename!);
+        try {
+          await imageService.deleteFromSupabase(_imageFilename!);
+        } catch (e) {
+          debugPrint('Failed to delete from Supabase: $e');
+        }
       }
       await ref
           .read(productRepositoryProvider)

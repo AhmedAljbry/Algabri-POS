@@ -6,14 +6,12 @@ import '../../../data/repositories/auth_repository.dart';
 
 class AuthState {
   final String? currentCashierName;
-  final bool isDemo;
   final bool isAuthenticated;
   final String? role; // 'owner', 'cashier', or null
   final String? supabaseUserId;
 
   const AuthState({
     this.currentCashierName,
-    this.isDemo = false,
     this.isAuthenticated = false,
     this.role,
     this.supabaseUserId,
@@ -21,14 +19,12 @@ class AuthState {
 
   AuthState copyWith({
     String? currentCashierName,
-    bool? isDemo,
     bool? isAuthenticated,
     String? role,
     String? supabaseUserId,
   }) {
     return AuthState(
       currentCashierName: currentCashierName ?? this.currentCashierName,
-      isDemo: isDemo ?? this.isDemo,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       role: role ?? this.role,
       supabaseUserId: supabaseUserId ?? this.supabaseUserId,
@@ -55,12 +51,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         final syncService = _ref.read(syncServiceProvider);
         if (syncService != null) {
           await syncService.start();
-          syncService.setDemoMode(false);
           await syncService.syncAll();
         }
         state = AuthState(
           currentCashierName: email.split('@').first,
-          isDemo: false,
           isAuthenticated: true,
           role: 'owner',
           supabaseUserId: response.user!.id,
@@ -93,12 +87,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final syncService = _ref.read(syncServiceProvider);
       if (syncService != null) {
         await syncService.start();
-        syncService.setDemoMode(false);
         await syncService.syncAll();
       }
       state = AuthState(
         currentCashierName: name,
-        isDemo: false,
         isAuthenticated: true,
         role: 'cashier',
         supabaseUserId: null,
@@ -107,33 +99,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return verified;
   }
 
-  void enterDemoMode() {
-    final syncService = _ref.read(syncServiceProvider);
-    syncService?.setDemoMode(true);
-    state = const AuthState(
-      currentCashierName: 'Demo User',
-      isDemo: true,
-      isAuthenticated: true,
-      role: 'owner',
-    );
-  }
-
   void logout() {
     if (SupabaseConfig.isConfigured) {
       SupabaseConfig.client.auth.signOut();
     }
-    final syncService = _ref.read(syncServiceProvider);
-    syncService?.setDemoMode(false);
     state = const AuthState();
   }
 
   /// Restores auth state from an existing Supabase session (e.g. on app restart).
   void restoreSession(String userId) {
-    final syncService = _ref.read(syncServiceProvider);
-    syncService?.setDemoMode(false);
     state = AuthState(
       currentCashierName: 'Owner',
-      isDemo: false,
       isAuthenticated: true,
       role: 'owner',
       supabaseUserId: userId,

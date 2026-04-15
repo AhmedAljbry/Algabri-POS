@@ -43,13 +43,4 @@ class SettingsRepository {
   Future<void> setStoreAddress(String address) {
     return _settingsDao.setValue('store_address', address);
   }
-
-  Future<bool> isDemoMode() async {
-    final value = await _settingsDao.getValue('is_demo_mode');
-    return value == 'true';
-  }
-
-  Future<void> setDemoMode(bool enabled) {
-    return _settingsDao.setValue('is_demo_mode', enabled.toString());
-  }
 }

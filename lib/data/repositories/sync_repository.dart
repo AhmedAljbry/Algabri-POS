@@ -41,8 +41,8 @@ class SyncRepository {
         final localProduct = await _productDao.getById(id);
         final createdAt = _parseTimestamp(remote['created_at']);
         final remoteUpdatedAt = _parseTimestamp(remote['updated_at']);
-        final imageFilename =
-            remote['image_filename'] as String? ?? remote['image_url'] as String?;
+        final imageFilename = remote['image_filename'] as String?;
+        final imageUrl = remote['image_url'] as String?;
 
         if (localProduct == null) {
           await _productDao.insertProduct(ProductsCompanion.insert(
@@ -53,6 +53,7 @@ class SyncRepository {
             stockQty: Value(_toInt(remote['stock_qty'])),
             barcode: Value(remote['barcode'] as String?),
             imageFilename: Value(imageFilename),
+            imageUrl: Value(imageUrl),
             isDeleted: Value(remote['is_deleted'] as bool? ?? false),
             isSynced: const Value(true),
             createdAt: createdAt,
@@ -70,6 +71,7 @@ class SyncRepository {
             stockQty: Value(_toInt(remote['stock_qty'])),
             barcode: Value(remote['barcode'] as String?),
             imageFilename: Value(imageFilename),
+            imageUrl: Value(imageUrl),
             isDeleted: Value(remote['is_deleted'] as bool? ?? false),
             isSynced: const Value(true),
             updatedAt: Value(remoteUpdatedAt),

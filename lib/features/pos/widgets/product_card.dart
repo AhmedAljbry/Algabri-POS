@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -99,6 +100,25 @@ class _ProductCardState extends State<ProductCard>
     }
   }
 
+  Widget _buildPlaceholder(List<Color> colors, Color accent) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          _getCategoryIcon(widget.product.category),
+          size: 36,
+          color: accent.withValues(alpha: 0.4),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final product = widget.product;
@@ -159,25 +179,28 @@ class _ProductCardState extends State<ProductCard>
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Product image placeholder with gradient
+                    // Product image
                     Expanded(
                       flex: 3,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: colors,
-                          ),
-                        ),
-                        child: Center(
-                          child: Icon(
-                            _getCategoryIcon(product.category),
-                            size: 36,
-                            color: accent.withValues(alpha: 0.4),
-                          ),
-                        ),
-                      ),
+                      child: product.imageUrl != null
+                          ? CachedNetworkImage(
+                              imageUrl: product.imageUrl!,
+                              fit: BoxFit.cover,
+                              placeholder: (context, url) => Container(
+                                color: NexusTheme.backgroundOffWhite,
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (context, url, error) => _buildPlaceholder(colors, accent),
+                            )
+                          : _buildPlaceholder(colors, accent),
                     ),
 
                     // Product info

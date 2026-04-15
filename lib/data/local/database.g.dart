@@ -53,6 +53,12 @@ class $ProductsTable extends Products
   late final GeneratedColumn<String> imageFilename = GeneratedColumn<String>(
       'image_filename', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _imageUrlMeta =
+      const VerificationMeta('imageUrl');
+  @override
+  late final GeneratedColumn<String> imageUrl = GeneratedColumn<String>(
+      'image_url', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _isDeletedMeta =
       const VerificationMeta('isDeleted');
   @override
@@ -94,6 +100,7 @@ class $ProductsTable extends Products
         category,
         stockQty,
         imageFilename,
+        imageUrl,
         isDeleted,
         isSynced,
         createdAt,
@@ -146,6 +153,10 @@ class $ProductsTable extends Products
           imageFilename.isAcceptableOrUnknown(
               data['image_filename']!, _imageFilenameMeta));
     }
+    if (data.containsKey('image_url')) {
+      context.handle(_imageUrlMeta,
+          imageUrl.isAcceptableOrUnknown(data['image_url']!, _imageUrlMeta));
+    }
     if (data.containsKey('is_deleted')) {
       context.handle(_isDeletedMeta,
           isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta));
@@ -189,6 +200,8 @@ class $ProductsTable extends Products
           .read(DriftSqlType.int, data['${effectivePrefix}stock_qty'])!,
       imageFilename: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}image_filename']),
+      imageUrl: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}image_url']),
       isDeleted: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}is_deleted'])!,
       isSynced: attachedDatabase.typeMapping
@@ -214,6 +227,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
   final String category;
   final int stockQty;
   final String? imageFilename;
+  final String? imageUrl;
   final bool isDeleted;
   final bool isSynced;
   final int createdAt;
@@ -226,6 +240,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       required this.category,
       required this.stockQty,
       this.imageFilename,
+      this.imageUrl,
       required this.isDeleted,
       required this.isSynced,
       required this.createdAt,
@@ -243,6 +258,9 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
     map['stock_qty'] = Variable<int>(stockQty);
     if (!nullToAbsent || imageFilename != null) {
       map['image_filename'] = Variable<String>(imageFilename);
+    }
+    if (!nullToAbsent || imageUrl != null) {
+      map['image_url'] = Variable<String>(imageUrl);
     }
     map['is_deleted'] = Variable<bool>(isDeleted);
     map['is_synced'] = Variable<bool>(isSynced);
@@ -264,6 +282,9 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       imageFilename: imageFilename == null && nullToAbsent
           ? const Value.absent()
           : Value(imageFilename),
+      imageUrl: imageUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrl),
       isDeleted: Value(isDeleted),
       isSynced: Value(isSynced),
       createdAt: Value(createdAt),
@@ -282,6 +303,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       category: serializer.fromJson<String>(json['category']),
       stockQty: serializer.fromJson<int>(json['stockQty']),
       imageFilename: serializer.fromJson<String?>(json['imageFilename']),
+      imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       isDeleted: serializer.fromJson<bool>(json['isDeleted']),
       isSynced: serializer.fromJson<bool>(json['isSynced']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
@@ -299,6 +321,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       'category': serializer.toJson<String>(category),
       'stockQty': serializer.toJson<int>(stockQty),
       'imageFilename': serializer.toJson<String?>(imageFilename),
+      'imageUrl': serializer.toJson<String?>(imageUrl),
       'isDeleted': serializer.toJson<bool>(isDeleted),
       'isSynced': serializer.toJson<bool>(isSynced),
       'createdAt': serializer.toJson<int>(createdAt),
@@ -314,6 +337,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
           String? category,
           int? stockQty,
           Value<String?> imageFilename = const Value.absent(),
+          Value<String?> imageUrl = const Value.absent(),
           bool? isDeleted,
           bool? isSynced,
           int? createdAt,
@@ -327,6 +351,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
         stockQty: stockQty ?? this.stockQty,
         imageFilename:
             imageFilename.present ? imageFilename.value : this.imageFilename,
+        imageUrl: imageUrl.present ? imageUrl.value : this.imageUrl,
         isDeleted: isDeleted ?? this.isDeleted,
         isSynced: isSynced ?? this.isSynced,
         createdAt: createdAt ?? this.createdAt,
@@ -343,6 +368,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       imageFilename: data.imageFilename.present
           ? data.imageFilename.value
           : this.imageFilename,
+      imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
       isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
       isSynced: data.isSynced.present ? data.isSynced.value : this.isSynced,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
@@ -360,6 +386,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
           ..write('category: $category, ')
           ..write('stockQty: $stockQty, ')
           ..write('imageFilename: $imageFilename, ')
+          ..write('imageUrl: $imageUrl, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('isSynced: $isSynced, ')
           ..write('createdAt: $createdAt, ')
@@ -370,7 +397,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
 
   @override
   int get hashCode => Object.hash(id, barcode, name, price, category, stockQty,
-      imageFilename, isDeleted, isSynced, createdAt, updatedAt);
+      imageFilename, imageUrl, isDeleted, isSynced, createdAt, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -382,6 +409,7 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
           other.category == this.category &&
           other.stockQty == this.stockQty &&
           other.imageFilename == this.imageFilename &&
+          other.imageUrl == this.imageUrl &&
           other.isDeleted == this.isDeleted &&
           other.isSynced == this.isSynced &&
           other.createdAt == this.createdAt &&
@@ -396,6 +424,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
   final Value<String> category;
   final Value<int> stockQty;
   final Value<String?> imageFilename;
+  final Value<String?> imageUrl;
   final Value<bool> isDeleted;
   final Value<bool> isSynced;
   final Value<int> createdAt;
@@ -409,6 +438,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
     this.category = const Value.absent(),
     this.stockQty = const Value.absent(),
     this.imageFilename = const Value.absent(),
+    this.imageUrl = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -423,6 +453,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
     required String category,
     this.stockQty = const Value.absent(),
     this.imageFilename = const Value.absent(),
+    this.imageUrl = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.isSynced = const Value.absent(),
     required int createdAt,
@@ -442,6 +473,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
     Expression<String>? category,
     Expression<int>? stockQty,
     Expression<String>? imageFilename,
+    Expression<String>? imageUrl,
     Expression<bool>? isDeleted,
     Expression<bool>? isSynced,
     Expression<int>? createdAt,
@@ -456,6 +488,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
       if (category != null) 'category': category,
       if (stockQty != null) 'stock_qty': stockQty,
       if (imageFilename != null) 'image_filename': imageFilename,
+      if (imageUrl != null) 'image_url': imageUrl,
       if (isDeleted != null) 'is_deleted': isDeleted,
       if (isSynced != null) 'is_synced': isSynced,
       if (createdAt != null) 'created_at': createdAt,
@@ -472,6 +505,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
       Value<String>? category,
       Value<int>? stockQty,
       Value<String?>? imageFilename,
+      Value<String?>? imageUrl,
       Value<bool>? isDeleted,
       Value<bool>? isSynced,
       Value<int>? createdAt,
@@ -485,6 +519,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
       category: category ?? this.category,
       stockQty: stockQty ?? this.stockQty,
       imageFilename: imageFilename ?? this.imageFilename,
+      imageUrl: imageUrl ?? this.imageUrl,
       isDeleted: isDeleted ?? this.isDeleted,
       isSynced: isSynced ?? this.isSynced,
       createdAt: createdAt ?? this.createdAt,
@@ -517,6 +552,9 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
     if (imageFilename.present) {
       map['image_filename'] = Variable<String>(imageFilename.value);
     }
+    if (imageUrl.present) {
+      map['image_url'] = Variable<String>(imageUrl.value);
+    }
     if (isDeleted.present) {
       map['is_deleted'] = Variable<bool>(isDeleted.value);
     }
@@ -545,6 +583,7 @@ class ProductsCompanion extends UpdateCompanion<ProductRow> {
           ..write('category: $category, ')
           ..write('stockQty: $stockQty, ')
           ..write('imageFilename: $imageFilename, ')
+          ..write('imageUrl: $imageUrl, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('isSynced: $isSynced, ')
           ..write('createdAt: $createdAt, ')
@@ -2635,6 +2674,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   required String category,
   Value<int> stockQty,
   Value<String?> imageFilename,
+  Value<String?> imageUrl,
   Value<bool> isDeleted,
   Value<bool> isSynced,
   required int createdAt,
@@ -2649,6 +2689,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<String> category,
   Value<int> stockQty,
   Value<String?> imageFilename,
+  Value<String?> imageUrl,
   Value<bool> isDeleted,
   Value<bool> isSynced,
   Value<int> createdAt,
@@ -2685,6 +2726,9 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get imageFilename => $composableBuilder(
       column: $table.imageFilename, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get imageUrl => $composableBuilder(
+      column: $table.imageUrl, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get isDeleted => $composableBuilder(
       column: $table.isDeleted, builder: (column) => ColumnFilters(column));
@@ -2730,6 +2774,9 @@ class $$ProductsTableOrderingComposer
       column: $table.imageFilename,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get imageUrl => $composableBuilder(
+      column: $table.imageUrl, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<bool> get isDeleted => $composableBuilder(
       column: $table.isDeleted, builder: (column) => ColumnOrderings(column));
 
@@ -2772,6 +2819,9 @@ class $$ProductsTableAnnotationComposer
 
   GeneratedColumn<String> get imageFilename => $composableBuilder(
       column: $table.imageFilename, builder: (column) => column);
+
+  GeneratedColumn<String> get imageUrl =>
+      $composableBuilder(column: $table.imageUrl, builder: (column) => column);
 
   GeneratedColumn<bool> get isDeleted =>
       $composableBuilder(column: $table.isDeleted, builder: (column) => column);
@@ -2816,6 +2866,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<String> category = const Value.absent(),
             Value<int> stockQty = const Value.absent(),
             Value<String?> imageFilename = const Value.absent(),
+            Value<String?> imageUrl = const Value.absent(),
             Value<bool> isDeleted = const Value.absent(),
             Value<bool> isSynced = const Value.absent(),
             Value<int> createdAt = const Value.absent(),
@@ -2830,6 +2881,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             category: category,
             stockQty: stockQty,
             imageFilename: imageFilename,
+            imageUrl: imageUrl,
             isDeleted: isDeleted,
             isSynced: isSynced,
             createdAt: createdAt,
@@ -2844,6 +2896,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             required String category,
             Value<int> stockQty = const Value.absent(),
             Value<String?> imageFilename = const Value.absent(),
+            Value<String?> imageUrl = const Value.absent(),
             Value<bool> isDeleted = const Value.absent(),
             Value<bool> isSynced = const Value.absent(),
             required int createdAt,
@@ -2858,6 +2911,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             category: category,
             stockQty: stockQty,
             imageFilename: imageFilename,
+            imageUrl: imageUrl,
             isDeleted: isDeleted,
             isSynced: isSynced,
             createdAt: createdAt,

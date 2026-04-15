@@ -9,6 +9,7 @@ class Products extends Table {
   TextColumn get category => text()();
   IntColumn get stockQty => integer().withDefault(const Constant(0))();
   TextColumn get imageFilename => text().nullable()();
+  TextColumn get imageUrl => text().nullable()();
   BoolColumn get isDeleted =>
       boolean().withDefault(const Constant(false))();
   BoolColumn get isSynced =>

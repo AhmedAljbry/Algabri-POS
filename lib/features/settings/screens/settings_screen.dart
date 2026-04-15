@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/app_startup.dart';
 import '../../../app/theme.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../services/sync_service.dart';
@@ -465,42 +464,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
-  // ─── Demo ────────────────────────────────────────────────────────────────
-
-  Future<void> _resetDemo() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Reset Demo Data'),
-        content: const Text(
-            'This will delete all data and re-seed with demo products and cashiers. Are you sure?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Reset',
-                style: TextStyle(color: NexusTheme.errorRed)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      try {
-        final demoService = ref.read(demoServiceProvider);
-        await demoService.resetDemo();
-        if (!mounted) return;
-        _showSnackBar('Demo data reset successfully',
-            color: NexusTheme.accentGreen);
-        _loadSettings();
-      } catch (e) {
-        _showSnackBar('Error: $e', color: NexusTheme.errorRed);
-      }
-    }
-  }
-
   // ─── Sync ────────────────────────────────────────────────────────────────
 
   Future<void> _triggerSyncNow() async {
@@ -542,7 +505,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       return const Center(child: CircularProgressIndicator());
     }
 
-    final isOwner = authState.role == 'owner' || authState.isDemo;
+    final isOwner = authState.role == 'owner';
 
     return FadeTransition(
       opacity: _fadeAnimation,
@@ -586,7 +549,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   // ─── Owner layout ────────────────────────────────────────────────────────
 
   Widget _buildOwnerSettings(dynamic authState) {
-    final isDemo = authState.isDemo == true;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -692,33 +654,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
               _buildSyncSection(),
               const SizedBox(height: 16),
-
-              if (isDemo) ...[
-                _buildSection(
-                  title: 'Demo',
-                  icon: Icons.science_rounded,
-                  children: [
-                    _buildTile(
-                      icon: Icons.refresh_rounded,
-                      title: 'Reset Demo Data',
-                      iconColor: NexusTheme.warningAmber,
-                      onTap: _resetDemo,
-                    ),
-                    _buildTile(
-                      icon: Icons.exit_to_app_rounded,
-                      title: 'Exit Demo',
-                      iconColor: NexusTheme.errorRed,
-                      onTap: () {
-                        ref
-                            .read(authProvider.notifier)
-                            .logout();
-                        context.go('/login');
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-              ],
 
               _buildSection(
                 title: 'About',
@@ -827,7 +762,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   Widget _buildSyncSection() {
     final syncSnapshot = ref.watch(syncSnapshotProvider);
     final authState = ref.watch(authProvider);
-    final isOwner = authState.role == 'owner' || authState.isDemo;
+    final isOwner = authState.role == 'owner';
     final snapshot = syncSnapshot.maybeWhen(
       data: (value) => value,
       orElse: () => ref.read(syncServiceProvider)?.currentSnapshot ??
@@ -880,8 +815,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           subtitle: _formatLastSync(snapshot.lastSyncAt),
         ),
         if (!snapshot.hasCloudSession &&
-            snapshot.pendingOperations > 0 &&
-            !snapshot.isDemo)
+            snapshot.pendingOperations > 0)
           _buildTile(
             icon: Icons.lock_outline_rounded,
             title: 'Cloud Session',
