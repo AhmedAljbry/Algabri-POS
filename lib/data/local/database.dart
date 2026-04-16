@@ -37,7 +37,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -51,6 +51,35 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 3) {
             await m.addColumn(products, products.imageUrl);
+          }
+          if (from < 4) {
+            // Remove duplicate products: keep only the newest row per
+            // (name, category). Products table has UUID primary key so
+            // duplicates share the same name+category but differ in id.
+            await customStatement(
+              '''
+              DELETE FROM products
+              WHERE id NOT IN (
+                SELECT id FROM (
+                  SELECT id,
+                         ROW_NUMBER() OVER (
+                           PARTITION BY name, category
+                           ORDER BY updated_at DESC
+                         ) AS rn
+                  FROM products
+                ) ranked
+                WHERE rn = 1
+              )
+              ''',
+            );
+            // Remove orphaned sync queue entries whose product no longer exists.
+            await customStatement(
+              '''
+              DELETE FROM sync_queue
+              WHERE table_name = 'products'
+                AND record_id NOT IN (SELECT id FROM products)
+              ''',
+            );
           }
         },
       );

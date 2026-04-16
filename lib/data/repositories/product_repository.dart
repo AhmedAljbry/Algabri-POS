@@ -58,6 +58,8 @@ class ProductRepository {
       updatedAt: now,
     ));
 
+    // Remove any stale pending entries before re-enqueueing (deduplication).
+    await _syncDao.removePendingForRecord('products', id);
     await _addSyncEntry('products', id, 'INSERT', {
       'id': id,
       'name': product.name,
@@ -87,6 +89,8 @@ class ProductRepository {
       updatedAt: Value(now),
     ));
 
+    // Remove any stale pending entries before re-enqueueing (deduplication).
+    await _syncDao.removePendingForRecord('products', product.id);
     await _addSyncEntry('products', product.id, 'UPDATE', {
       'id': product.id,
       'name': product.name,

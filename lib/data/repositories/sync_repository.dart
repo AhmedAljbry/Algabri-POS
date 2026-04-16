@@ -44,39 +44,26 @@ class SyncRepository {
         final imageFilename = remote['image_filename'] as String?;
         final imageUrl = remote['image_url'] as String?;
 
-        if (localProduct == null) {
-          await _productDao.insertProduct(ProductsCompanion.insert(
-            id: id,
-            name: remote['name'] as String,
-            price: _toDouble(remote['price']),
-            category: remote['category'] as String,
-            stockQty: Value(_toInt(remote['stock_qty'])),
-            barcode: Value(remote['barcode'] as String?),
-            imageFilename: Value(imageFilename),
-            imageUrl: Value(imageUrl),
-            isDeleted: Value(remote['is_deleted'] as bool? ?? false),
-            isSynced: const Value(true),
-            createdAt: createdAt,
-            updatedAt: remoteUpdatedAt,
-          ));
+        // LWW: skip if local copy is already up-to-date or newer.
+        if (localProduct != null && localProduct.updatedAt >= remoteUpdatedAt) {
           continue;
         }
 
-        if (remoteUpdatedAt > localProduct.updatedAt) {
-          await _productDao.updateProduct(ProductsCompanion(
-            id: Value(id),
-            name: Value(remote['name'] as String),
-            price: Value(_toDouble(remote['price'])),
-            category: Value(remote['category'] as String),
-            stockQty: Value(_toInt(remote['stock_qty'])),
-            barcode: Value(remote['barcode'] as String?),
-            imageFilename: Value(imageFilename),
-            imageUrl: Value(imageUrl),
-            isDeleted: Value(remote['is_deleted'] as bool? ?? false),
-            isSynced: const Value(true),
-            updatedAt: Value(remoteUpdatedAt),
-          ));
-        }
+        // Single idempotent upsert for both insert and update paths.
+        await _productDao.upsertProduct(ProductsCompanion.insert(
+          id: id,
+          name: remote['name'] as String,
+          price: _toDouble(remote['price']),
+          category: remote['category'] as String,
+          stockQty: Value(_toInt(remote['stock_qty'])),
+          barcode: Value(remote['barcode'] as String?),
+          imageFilename: Value(imageFilename),
+          imageUrl: Value(imageUrl),
+          isDeleted: Value(remote['is_deleted'] as bool? ?? false),
+          isSynced: const Value(true),
+          createdAt: createdAt,
+          updatedAt: remoteUpdatedAt,
+        ));
       }
 
       await _settingsDao.setValue(

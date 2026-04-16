@@ -33,8 +33,15 @@ class ProductDao extends DatabaseAccessor<AppDatabase>
         .getSingleOrNull();
   }
 
+  /// Idempotent insert: if a row with the same [id] already exists, all
+  /// columns are updated in-place (INSERT OR REPLACE semantics).
   Future<void> insertProduct(ProductsCompanion product) {
-    return into(products).insert(product);
+    return into(products).insertOnConflictUpdate(product);
+  }
+
+  /// Explicit upsert used by the pull-from-server path.
+  Future<void> upsertProduct(ProductsCompanion product) {
+    return into(products).insertOnConflictUpdate(product);
   }
 
   Future<void> updateProduct(ProductsCompanion product) {

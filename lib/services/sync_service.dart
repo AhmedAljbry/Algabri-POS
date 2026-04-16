@@ -85,6 +85,7 @@ class SyncService {
   bool _isSyncing = false;
   bool _isOnline = true;
   bool _started = false;
+  bool _backfillDone = false; // Ensures backfill runs at most once per lifecycle.
 
   Timer? _periodicTimer;
   Timer? _syncDebounceTimer;
@@ -122,8 +123,11 @@ class SyncService {
     _started = true;
 
     await _normalizeLegacyProductIds();
-    await _backfillUnsyncedProducts();
-    await _backfillUnsyncedCashiers();
+    if (!_backfillDone) {
+      _backfillDone = true;
+      await _backfillUnsyncedProducts();
+      await _backfillUnsyncedCashiers();
+    }
 
     final lastSyncAtValue = await _settingsDao.getValue('last_sync_at');
     final lastError = await _settingsDao.getValue('last_sync_error');
