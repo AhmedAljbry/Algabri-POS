@@ -134,11 +134,7 @@ class _NexusNavRail extends StatelessWidget {
                 height: 52,
                 margin: const EdgeInsets.only(top: 24, bottom: 32),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [NexusTheme.primaryBlue, Color(0xFF3B82F6)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
                       color: NexusTheme.primaryBlue.withAlpha(80),
@@ -146,16 +142,9 @@ class _NexusNavRail extends StatelessWidget {
                       offset: const Offset(0, 6),
                     ),
                   ],
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Center(
-                  child: Text(
-                    'N',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  image: const DecorationImage(
+                    image: AssetImage('assets/logo.png'),
+                    fit: BoxFit.cover,
                   ),
                 ),
               ),

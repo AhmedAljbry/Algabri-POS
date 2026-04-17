@@ -370,14 +370,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           width: 56,
           height: 56,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                NexusTheme.primaryBlue,
-                NexusTheme.primaryBlue.withValues(alpha: 0.8),
-              ],
-            ),
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
@@ -387,16 +379,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 offset: const Offset(0, 6),
               ),
             ],
-          ),
-          child: const Center(
-            child: Text(
-              'N',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1,
-              ),
+            image: const DecorationImage(
+              image: AssetImage('assets/logo.png'),
+              fit: BoxFit.cover,
             ),
           ),
         ),
