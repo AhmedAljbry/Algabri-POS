@@ -227,6 +227,7 @@ class SyncService {
 
       await _syncRepository.pullProducts();
       await _syncRepository.pullCashiers();
+      await _syncRepository.pullOrders();
 
       final completedAt = DateTime.now();
       await _settingsDao.setValue(

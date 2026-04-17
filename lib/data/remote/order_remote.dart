@@ -26,4 +26,24 @@ class OrderRemote {
   ) {
     return Map<String, dynamic>.from(payload);
   }
+
+  /// Fetch all orders, optionally only those created after [since] (epoch ms).
+  Future<List<Map<String, dynamic>>> fetchAllOrders({int? since}) async {
+    var query = _client.from('orders').select();
+    if (since != null) {
+      query = query.gt('created_at', since);
+    }
+    return await query;
+  }
+
+  /// Fetch order items for a list of order IDs.
+  Future<List<Map<String, dynamic>>> fetchOrderItems(
+    List<String> orderIds,
+  ) async {
+    if (orderIds.isEmpty) return [];
+    return await _client
+        .from('order_items')
+        .select()
+        .inFilter('order_id', orderIds);
+  }
 }

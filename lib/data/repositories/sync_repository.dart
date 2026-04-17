@@ -3,27 +3,34 @@ import 'package:flutter/foundation.dart';
 
 import '../local/database.dart';
 import '../local/daos/cashier_dao.dart';
+import '../local/daos/order_dao.dart';
 import '../local/daos/product_dao.dart';
 import '../local/daos/settings_dao.dart';
 import '../remote/cashier_remote.dart';
+import '../remote/order_remote.dart';
 import '../remote/product_remote.dart';
 
 class SyncRepository {
   final ProductDao _productDao;
   final CashierDao _cashierDao;
+  final OrderDao _orderDao;
   final SettingsDao _settingsDao;
   final ProductRemote _productRemote;
   final CashierRemote _cashierRemote;
+  final OrderRemote _orderRemote;
 
   SyncRepository({
     required AppDatabase db,
     required ProductRemote productRemote,
     required CashierRemote cashierRemote,
+    required OrderRemote orderRemote,
   })  : _productDao = db.productDao,
         _cashierDao = db.cashierDao,
+        _orderDao = db.orderDao,
         _settingsDao = db.settingsDao,
         _productRemote = productRemote,
-        _cashierRemote = cashierRemote;
+        _cashierRemote = cashierRemote,
+        _orderRemote = orderRemote;
 
   // ─── Products ─────────────────────────────────────────────────────────────
 
@@ -125,6 +132,89 @@ class SyncRepository {
       );
     } catch (e) {
       debugPrint('[SyncRepository] pullCashiers error: $e');
+      rethrow;
+    }
+  }
+
+  // ─── Orders ───────────────────────────────────────────────────────────────
+
+  /// Pull all orders (and their items) from the server and merge into local DB.
+  /// Uses created_at for incremental sync. Orders are immutable so we only
+  /// insert new ones that don't exist locally yet.
+  Future<void> pullOrders() async {
+    try {
+      final lastPulledAt = await _getLastPulledAt('last_order_pulled_at');
+      final remoteOrders =
+          await _orderRemote.fetchAllOrders(since: lastPulledAt);
+      debugPrint(
+        '[SyncRepository] Pulled ${remoteOrders.length} orders from server',
+      );
+
+      if (remoteOrders.isEmpty) return;
+
+      // Collect all order IDs to fetch their items in one batch.
+      final orderIds =
+          remoteOrders.map((o) => o['id'] as String).toList();
+      final remoteItems = await _orderRemote.fetchOrderItems(orderIds);
+
+      // Group items by order_id for efficient lookup.
+      final itemsByOrderId = <String, List<Map<String, dynamic>>>{};
+      for (final item in remoteItems) {
+        final orderId = item['order_id'] as String;
+        itemsByOrderId.putIfAbsent(orderId, () => []).add(item);
+      }
+
+      for (final remote in remoteOrders) {
+        final id = remote['id'] as String;
+        final createdAt = _parseTimestamp(remote['created_at']);
+
+        // Skip if this order already exists locally.
+        final existingOrder = await _orderDao.getById(id);
+        if (existingOrder != null) continue;
+
+        // Upsert the order (Supabase has no is_synced column,
+        // but locally we mark pulled orders as synced).
+        await _orderDao.upsertOrder(OrdersCompanion(
+          id: Value(id),
+          invoiceNumber: Value(remote['invoice_number'] as String),
+          cashierName: Value(remote['cashier_name'] as String),
+          subtotal: Value(_toDouble(remote['subtotal'])),
+          taxAmount: Value(_toDouble(remote['tax_amount'])),
+          total: Value(_toDouble(remote['total'])),
+          paymentMethod: Value(remote['payment_method'] as String),
+          amountReceived: Value(remote['amount_received'] != null
+              ? _toDouble(remote['amount_received'])
+              : null),
+          changeAmount: Value(remote['change_amount'] != null
+              ? _toDouble(remote['change_amount'])
+              : null),
+          previousHash: Value(
+              remote['previous_hash'] as String? ?? '0'),
+          isSynced: const Value(true),
+          createdAt: Value(createdAt),
+        ));
+
+        // Upsert order items.
+        final items = itemsByOrderId[id] ?? [];
+        for (final item in items) {
+          await _orderDao.upsertOrderItem(OrderItemsCompanion(
+            id: Value(item['id'] as String),
+            orderId: Value(id),
+            productId: Value(item['product_id'] as String),
+            productName: Value(item['product_name'] as String),
+            productPrice: Value(_toDouble(item['product_price'])),
+            quantity: Value(_toInt(item['quantity'])),
+            subtotal: Value(_toDouble(item['subtotal'])),
+          ));
+        }
+      }
+
+      await _settingsDao.setValue(
+        'last_order_pulled_at',
+        DateTime.now().millisecondsSinceEpoch.toString(),
+      );
+    } catch (e) {
+      debugPrint('[SyncRepository] pullOrders error: $e');
       rethrow;
     }
   }

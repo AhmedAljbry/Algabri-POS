@@ -65,11 +65,15 @@ final cashierRemoteProvider = Provider<CashierRemote?>((ref) {
 final syncRepositoryProvider = Provider<SyncRepository?>((ref) {
   final productRemote = ref.watch(productRemoteProvider);
   final cashierRemote = ref.watch(cashierRemoteProvider);
-  if (productRemote == null || cashierRemote == null) return null;
+  final orderRemote = ref.watch(orderRemoteProvider);
+  if (productRemote == null || cashierRemote == null || orderRemote == null) {
+    return null;
+  }
   return SyncRepository(
     db: ref.watch(databaseProvider),
     productRemote: productRemote,
     cashierRemote: cashierRemote,
+    orderRemote: orderRemote,
   );
 });
 

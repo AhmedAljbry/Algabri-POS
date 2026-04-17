@@ -91,4 +91,12 @@ class OrderDao extends DatabaseAccessor<AppDatabase> with _$OrderDaoMixin {
           ..orderBy([(o) => OrderingTerm.desc(o.createdAt)]))
         .get();
   }
+
+  Future<void> upsertOrder(OrdersCompanion order) {
+    return into(orders).insertOnConflictUpdate(order);
+  }
+
+  Future<void> upsertOrderItem(OrderItemsCompanion item) {
+    return into(orderItems).insertOnConflictUpdate(item);
+  }
 }

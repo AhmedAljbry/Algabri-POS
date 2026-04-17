@@ -267,7 +267,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            bottom: 12,
+            top: 12 + MediaQuery.of(context).viewPadding.top,
+          ),
           decoration: BoxDecoration(
             color: NexusTheme.surfaceWhite.withValues(alpha: 0.9),
             border: Border(
