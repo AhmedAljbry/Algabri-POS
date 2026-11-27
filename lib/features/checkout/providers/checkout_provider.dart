@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/models/order_model.dart';
 import '../../../data/local/database_provider.dart';
@@ -36,13 +37,20 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
   final CartNotifier _cartNotifier;
 
   CheckoutNotifier(this._orderRepository, this._cartNotifier)
-      : super(const CheckoutState());
+    : super(const CheckoutState());
+
+  String _requestId = const Uuid().v4();
 
   Future<void> processOrder({
     required String paymentMethod,
-    required String cashierName,
+    int discountMinor = 0,
+    String? customerId,
     double? amountReceived,
   }) async {
+    if (state.status == CheckoutStatus.processing ||
+        state.status == CheckoutStatus.success) {
+      return;
+    }
     state = state.copyWith(status: CheckoutStatus.processing);
 
     try {
@@ -58,10 +66,13 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
       final order = await _orderRepository.createOrder(
         cartItems: cartItems,
         paymentMethod: paymentMethod,
-        cashierName: cashierName,
+        requestId: _requestId,
+        discountMinor: discountMinor,
+        customerId: customerId,
         amountReceived: amountReceived,
       );
 
+      if (!mounted) return;
       _cartNotifier.clear();
 
       state = CheckoutState(
@@ -69,6 +80,7 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
         createdOrder: order,
       );
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
         status: CheckoutStatus.error,
         errorMessage: e.toString(),
@@ -76,15 +88,18 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
     }
   }
 
-  void reset() {
+  void reset({String? requestId}) {
+    if (state.status == CheckoutStatus.processing) return;
+    _requestId = requestId ?? const Uuid().v4();
     state = const CheckoutState();
   }
 }
 
-final checkoutProvider =
-    StateNotifierProvider<CheckoutNotifier, CheckoutState>((ref) {
-  return CheckoutNotifier(
-    ref.read(orderRepositoryProvider),
-    ref.read(cartProvider.notifier),
-  );
-});
+final checkoutProvider = StateNotifierProvider<CheckoutNotifier, CheckoutState>(
+  (ref) {
+    return CheckoutNotifier(
+      ref.read(orderRepositoryProvider),
+      ref.read(cartProvider.notifier),
+    );
+  },
+);

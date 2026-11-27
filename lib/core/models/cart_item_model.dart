@@ -1,22 +1,23 @@
 import 'product_model.dart';
+import 'sale_totals.dart';
 
-/// Represents a product added to the cart with a quantity.
 class CartItem {
-  final Product product;
-  final int quantity;
-
   const CartItem({
     required this.product,
     required this.quantity,
+    this.discountMinor = 0,
   });
 
-  /// Line-item subtotal (price * quantity), before VAT.
-  double get subtotal => product.price * quantity;
+  final Product product;
+  final int quantity;
+  final int discountMinor;
 
-  CartItem copyWith({int? quantity}) {
-    return CartItem(
-      product: product,
-      quantity: quantity ?? this.quantity,
-    );
-  }
+  int get subtotalMinor => toMinor(product.price) * quantity - discountMinor;
+  double get subtotal => fromMinor(subtotalMinor);
+
+  CartItem copyWith({int? quantity, int? discountMinor}) => CartItem(
+    product: product,
+    quantity: quantity ?? this.quantity,
+    discountMinor: discountMinor ?? this.discountMinor,
+  );
 }

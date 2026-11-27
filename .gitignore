@@ -44,3 +44,12 @@ app.*.map.json
 
 # Environment secrets
 .env
+
+/android/build/
+/android/.kotlin/
+
+# Release binaries & temporary files
+*.apk
+*.aab
+/tmp/
+

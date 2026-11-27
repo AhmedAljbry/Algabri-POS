@@ -1,165 +1,191 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/constants/app_constants.dart';
+import '../../core/auth/local_session.dart';
 import '../../core/models/product_model.dart';
+import '../../core/models/sale_totals.dart';
 import '../local/database.dart';
-import '../local/daos/product_dao.dart';
-import '../local/daos/sync_dao.dart';
 
 class ProductRepository {
-  final ProductDao _productDao;
-  final SyncDao _syncDao;
+  ProductRepository(this._db, this._session);
 
-  ProductRepository(AppDatabase db)
-      : _productDao = db.productDao,
-        _syncDao = db.syncDao;
+  final AppDatabase _db;
+  final LocalSession _session;
 
   Stream<List<Product>> watchAll() {
-    return _productDao.watchAllActive().map(
-          (rows) => rows.map(_toProduct).toList(),
-        );
-  }
-
-  Future<List<Product>> getAll() async {
-    final rows = await _productDao.getAllActive();
-    return rows.map(_toProduct).toList();
-  }
-
-  Future<Product?> getById(String id) async {
-    final row = await _productDao.getById(id);
-    return row == null ? null : _toProduct(row);
-  }
-
-  Future<Product?> getByBarcode(String barcode) async {
-    final row = await _productDao.getByBarcode(barcode);
-    return row == null ? null : _toProduct(row);
-  }
-
-  Future<void> createProduct(Product product) async {
-    _validate(product);
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final id = product.id.isEmpty ? const Uuid().v4() : product.id;
-
-    await _productDao.insertProduct(ProductsCompanion.insert(
-      id: id,
-      name: product.name,
-      price: product.price,
-      category: product.category,
-      stockQty: Value(product.stockQty),
-      barcode: Value(product.barcode),
-      imageFilename: Value(product.imageFilename),
-      imageUrl: Value(product.imageUrl),
-      isDeleted: const Value(false),
-      isSynced: const Value(false),
-      createdAt: now,
-      updatedAt: now,
-    ));
-
-    // Remove any stale pending entries before re-enqueueing (deduplication).
-    await _syncDao.removePendingForRecord('products', id);
-    await _addSyncEntry('products', id, 'INSERT', {
-      'id': id,
-      'name': product.name,
-      'price': product.price,
-      'category': product.category,
-      'stock_qty': product.stockQty,
-      'barcode': product.barcode,
-      'image_filename': product.imageFilename,
-      'image_url': product.imageUrl,
+    _session.requireUser();
+    return _db.productDao.watchAllActive().map((rows) {
+      _session.requireUser();
+      return rows.map(toProduct).toList();
     });
   }
 
-  Future<void> updateProduct(Product product) async {
-    _validate(product);
+  Future<List<Product>> getAll() async {
+    _session.requireUser();
+    return (await _db.productDao.getAllActive()).map(toProduct).toList();
+  }
+
+  Future<Product?> getById(String id) async {
+    _session.requireUser();
+    final row = await _db.productDao.getById(id);
+    return row == null || row.isDeleted ? null : toProduct(row);
+  }
+
+  Future<Product?> getByBarcode(String barcode) async {
+    _session.requireUser();
+    final row = await _db.productDao.getByBarcode(barcode.trim());
+    return row == null ? null : toProduct(row);
+  }
+
+  Future<void> createProduct(Product product) async {
+    final actor = _session.requireOwner();
+    final price = _validate(product);
+    final id = product.id.isEmpty ? const Uuid().v4() : product.id;
     final now = DateTime.now().millisecondsSinceEpoch;
+    await _db.transaction(() async {
+      await _validateBarcode(product.barcode, id);
+      await _db.productDao.insertProduct(
+        ProductsCompanion.insert(
+          id: id,
+          name: product.name.trim(),
+          price: fromMinor(price),
+          priceMinor: Value(price),
+          category: product.category.trim(),
+          stockQty: Value(product.stockQty),
+          sku: Value(product.sku?.trim()),
+          costMinor: Value(toMinor(product.cost)),
+          minimumStock: Value(product.minimumStock),
+          barcode: Value(product.barcode?.trim()),
+          imageFilename: Value(product.imageFilename),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await recordStock(_db, actor.id, id, product.stockQty, 'initial', now);
+      await _db.audit(actor.id, 'product.create', id, now);
+    });
+  }
 
-    await _productDao.updateProduct(ProductsCompanion(
-      id: Value(product.id),
-      name: Value(product.name),
-      price: Value(product.price),
-      category: Value(product.category),
-      stockQty: Value(product.stockQty),
-      barcode: Value(product.barcode),
-      imageFilename: Value(product.imageFilename),
-      imageUrl: Value(product.imageUrl),
-      isSynced: const Value(false),
-      updatedAt: Value(now),
-    ));
-
-    // Remove any stale pending entries before re-enqueueing (deduplication).
-    await _syncDao.removePendingForRecord('products', product.id);
-    await _addSyncEntry('products', product.id, 'UPDATE', {
-      'id': product.id,
-      'name': product.name,
-      'price': product.price,
-      'category': product.category,
-      'stock_qty': product.stockQty,
-      'barcode': product.barcode,
-      'image_filename': product.imageFilename,
-      'image_url': product.imageUrl,
+  Future<void> updateProduct(Product product, {int? expectedStock}) async {
+    final actor = _session.requireOwner();
+    final price = _validate(product);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await _db.transaction(() async {
+      final existing = await _db.productDao.getById(product.id);
+      if (existing == null || existing.isDeleted) {
+        throw StateError('Product is archived or unavailable.');
+      }
+      await _validateBarcode(product.barcode, product.id);
+      final int stock;
+      if (expectedStock == null || existing.stockQty == expectedStock) {
+        stock = product.stockQty;
+      } else if (product.stockQty == expectedStock) {
+        stock = existing.stockQty;
+      } else {
+        throw StateError(
+          'Stock changed. Reopen the product before adjusting stock.',
+        );
+      }
+      await _db.productDao.updateProduct(
+        ProductsCompanion(
+          id: Value(product.id),
+          name: Value(product.name.trim()),
+          price: Value(fromMinor(price)),
+          priceMinor: Value(price),
+          category: Value(product.category.trim()),
+          stockQty: Value(stock),
+          sku: Value(product.sku?.trim()),
+          costMinor: Value(toMinor(product.cost)),
+          minimumStock: Value(product.minimumStock),
+          barcode: Value(product.barcode?.trim()),
+          imageFilename: Value(product.imageFilename),
+          updatedAt: Value(now),
+        ),
+      );
+      await recordStock(
+        _db,
+        actor.id,
+        product.id,
+        stock - existing.stockQty,
+        'adjustment',
+        now,
+      );
+      await _db.audit(actor.id, 'product.update', product.id, now);
     });
   }
 
   Future<void> deleteProduct(String id) async {
-    await _productDao.softDelete(id);
-
-    await _addSyncEntry('products', id, 'DELETE', {'id': id});
-  }
-
-  Future<void> decrementStock(String productId, int amount) async {
-    await _productDao.decrementStock(productId, amount);
-
-    await _addSyncEntry('products', productId, 'DECREMENT', {
-      'id': productId,
-      'amount': amount,
+    final actor = _session.requireOwner();
+    await _db.transaction(() async {
+      await _db.productDao.softDelete(id);
+      await _db.audit(
+        actor.id,
+        'product.archive',
+        id,
+        DateTime.now().millisecondsSinceEpoch,
+      );
     });
   }
 
-  void _validate(Product product) {
-    if (product.name.trim().isEmpty) {
-      throw Exception('Product name cannot be empty');
-    }
-    if (product.price <= 0) {
-      throw Exception('Product price must be greater than 0');
-    }
-    if (product.stockQty < 0) {
-      throw Exception('Stock quantity cannot be negative');
-    }
-    if (!ASSIGNABLE_CATEGORIES.contains(product.category)) {
-      throw Exception('Invalid product category: ${product.category}');
+  Future<void> importProducts(List<Product> products) {
+    _session.requireOwner();
+    return _db.transaction(() async {
+      for (final product in products) {
+        await createProduct(product);
+      }
+    });
+  }
+
+  Future<void> _validateBarcode(String? barcode, String id) async {
+    if (barcode == null || barcode.trim().isEmpty) return;
+    final row = await _db.productDao.getByBarcode(barcode.trim());
+    if (row != null && row.id != id) {
+      throw const FormatException('Barcode is already in use.');
     }
   }
 
-  Future<void> _addSyncEntry(
-    String table,
-    String recordId,
-    String action,
-    Map<String, dynamic> payload,
+  int _validate(Product product) {
+    final price = toMinor(product.price);
+    if (product.name.trim().isEmpty ||
+        product.category.trim().isEmpty ||
+        price == 0 ||
+        product.stockQty < 0 ||
+        product.stockQty > 1000000 ||
+        product.minimumStock < 0 ||
+        product.minimumStock > 1000000) {
+      throw const FormatException(
+        'Check the product name, category, price and stock.',
+      );
+    }
+    return price;
+  }
+
+  static Future<void> recordStock(
+    AppDatabase db,
+    String actor,
+    String id,
+    int delta,
+    String reason,
+    int timestamp,
   ) async {
-    await _syncDao.addToQueue(SyncQueueCompanion.insert(
-      targetTable: table,
-      recordId: recordId,
-      action: action,
-      payload: jsonEncode(payload),
-      priority: action == 'DECREMENT' ? 4 : 3,
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    ));
-  }
-
-  static Product _toProduct(ProductRow row) {
-    return Product(
-      id: row.id,
-      barcode: row.barcode,
-      name: row.name,
-      price: row.price,
-      category: row.category,
-      stockQty: row.stockQty,
-      imageFilename: row.imageFilename,
-      imageUrl: row.imageUrl,
-      isDeleted: row.isDeleted,
+    if (delta == 0) return;
+    await db.customStatement(
+      'INSERT INTO stock_movements(product_id, delta, reason, actor, created_at) VALUES (?, ?, ?, ?, ?)',
+      [id, delta, reason, actor, timestamp],
     );
   }
+
+  static Product toProduct(ProductRow row) => Product(
+    id: row.id,
+    name: row.name,
+    price: row.priceMinor == null ? row.price : fromMinor(row.priceMinor!),
+    cost: fromMinor(row.costMinor),
+    minimumStock: row.minimumStock,
+    sku: row.sku,
+    category: row.category,
+    stockQty: row.stockQty,
+    barcode: row.barcode,
+    imageFilename: row.imageFilename,
+    isDeleted: row.isDeleted,
+  );
 }

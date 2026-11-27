@@ -1,409 +1,93 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Nexus POS Logo" width="100" height="100" style="border-radius: 20px"/>
+  <img src="assets/branding/logo.png" alt="Algabri POS Logo" width="120" />
 </p>
 
-<h1 align="center">⚡ Nexus POS</h1>
+<h1 align="center">Algabri POS · الجبري لنقاط البيع</h1>
 
 <p align="center">
-  <strong>Offline-First Point of Sale for Saudi Retail</strong>
-</p>
-
-<p align="center">
-  <em>A modern, beautifully crafted tablet POS system built with Flutter — designed to work offline first and sync seamlessly when connected.</em>
+  <strong>مبيعات أذكى، وإدارة أسهل.</strong><br />
+  <strong>Smart Sales. Simple Business.</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Flutter-3.6+-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter"/>
-  <img src="https://img.shields.io/badge/Dart-3.6+-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart"/>
-  <img src="https://img.shields.io/badge/Supabase-Cloud_Sync-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase"/>
-  <img src="https://img.shields.io/badge/SQLite-Offline_DB-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite"/>
-  <img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="License"/>
+  تطبيق أندرويد محلي لإدارة نقاط البيع والمخزون والفواتير للمتاجر والمشاريع الصغيرة — يعمل بالكامل دون اتصال بالإنترنت.<br />
+  An offline-first Android point-of-sale and inventory application for small stores, powered by Flutter and local SQLite.
 </p>
 
 ---
 
-## 🌟 What is Nexus POS?
+## نظرة عامة (بالعربية)
 
-**Nexus POS** is a production-ready, offline-first point of sale application built specifically for **Saudi retail stores**. It runs on Android tablets in landscape mode and provides everything a small-to-medium retail store needs: product management, barcode scanning, cart operations, checkout with cash/card, PDF receipt generation with **ZATCA Phase 1 QR codes**, order history, sales dashboard, multi-cashier support, and bidirectional cloud sync.
+**الجبري لنقاط البيع (Algabri POS)** هو تطبيق أندرويد لإدارة المبيعات والمخزون للمتاجر الصغيرة، يحفظ جميع بيانات النشاط التجاري محليًا على الجهاز باستخدام قاعدة بيانات SQLite دون الحاجة لاتصال مستمر بالإنترنت.
 
-The app is designed to **never lose a sale** — all transactions are stored locally in SQLite and automatically synced to Supabase when internet connectivity is available. Even if the network drops mid-shift, every order is safely persisted and queued for upload.
+### المميزات الرئيسية
 
----
-
-## ✨ Key Features
-
-### 🛒 Point of Sale (POS)
-- **Product grid** with category filtering (Food, Beverages, Snacks, Dairy, Household, Personal Care, Other)
-- **Real-time search** across all products by name
-- **Barcode scanning** via device camera with automatic product lookup
-- **Smart cart** with increment, decrement, remove, and clear operations
-- **Stock tracking** — prevents selling more than available inventory
-- **Haptic feedback** on all interactions for tactile confirmation
-
-### 💳 Checkout
-- **Cash payments** with amount-received and change calculation
-- **Card payments** (simulated for POS terminals without payment SDK integration)
-- **Invoice numbering** with SHA-256 hash chain for tamper-evident records
-- **Automatic stock deduction** on order completion
-- **Animated success screen** with confetti-style feedback
-
-### 🧾 Receipts & ZATCA Compliance
-- **PDF receipt generation** in 58mm thermal printer format
-- **ZATCA Phase 1 TLV QR code** embedded in every receipt — compliant with Saudi e-invoicing regulations
-- QR encodes: seller name, VAT number, timestamp, total, and VAT amount
-- **Share receipts** via any installed app (WhatsApp, email, Bluetooth, etc.)
-
-### 📦 Product Management (Owner Only)
-- **Full CRUD** — create, edit, and soft-delete products
-- **Image support** — capture from camera or pick from gallery
-- **Image sync** — local images automatically uploaded to Supabase Storage
-- **Barcode assignment** — scan or type barcode for each product
-- **Category assignment** from predefined list
-- **Stock quantity management**
-
-### 📊 Sales Dashboard
-- **Today's revenue** at a glance
-- **Today's order count** and **average order value**
-- **Top-selling products chart** — horizontal bar chart of best performers
-- All metrics update in real-time from local database
-
-### 📋 Order History
-- **Complete order list** with search by invoice number
-- **Date filters** — Today, This Week, This Month, All
-- **Order detail view** with full line-item breakdown
-- **Sync status indicator** — see which orders have been uploaded to cloud
-- **Cashiers see only their own orders** — role-based filtering
-
-### 👥 Role-Based Access Control
-- **Owner role** — full access to all features (Products, Dashboard, Settings, Cashier management)
-- **Cashier role** — restricted to POS, Orders, and Settings (PIN change only)
-- **PIN-based cashier login** — 4-digit PIN with SHA-256 + salt hashing
-- **Owner login** via Supabase email/password authentication
-
-### ⚙️ Settings & Management
-- **Store configuration** — name, address, VAT number
-- **Cashier management** — create, rename, reset PIN, deactivate/reactivate
-- **Sync dashboard** — view pending operations, failed syncs, last sync time
-- **Manual sync trigger** with retry for failed operations
-- **PIN change** for logged-in user
-
-### 🔄 Offline-First Cloud Sync
-- **Bidirectional sync** — push local changes, pull remote updates
-- **Queue-based architecture** — every mutation enqueues a sync entry
-- **Last-Write-Wins (LWW)** merge strategy for conflict resolution
-- **Automatic sync** on login, connectivity change, and every 60 seconds
-- **Backfill detection** — automatically identifies unsynced records and queues them
-- **Real-time sync indicator** in the top bar showing current status (synced, syncing, pending, offline, error)
+- **الحسابات والصلاحيات المحلية:** عند التشغيل الأول يتم إنشاء حساب المالك محليًا وعرض رمز استرداد لمرة واحدة، مع إمكانية إنشاء حسابات للكاشير برقم دخول (PIN) وتطبيق الصلاحيات على مستوى مستودع البيانات.
+- **شاشة البيع السريعة:** البحث بالاسم أو الباركود، مسح الباركود بالكاميرا محليًا (عبر مكتبة ZXing المدمجة) أو بأجهزة المسح المتصلة (HID)، تطبيق الخصومات على الصنف أو الفاتورة، وتعليق الفواتير.
+- **طرق الدفع والمرتجعات:** تسجيل الدفع النقدي وحساب الباقي، وتوثيق مدفوعات البطاقة والتحويل البنكي التي يتم التحقق منها خارج التطبيق، مع دعم المرتجع الكامل بصلاحية المالك.
+- **إدارة المنتجات والمخزون:** دعم التصنيفات، رمز الصنف (SKU)، الباركود، التكلفة والسعر، تنبيهات الحد الأدنى للمخزون، صور المنتجات المحلية، بالإضافة إلى استيراد وتصدير CSV الآمن (مع التراجع التلقائي عند فشل التحقق).
+- **الإيصالات والفوترة:** إنشاء إيصالات PDF حرارية بمقاسي `58 mm` و `80 mm` بخطوط مدمجة، ودعم رمز الاستجابة السريعة (ZATCA TLV) من 5 حقول لضريبة القيمة المضافة السعودية في فواتير الريال السعودي المؤهلة.
+- **التقارير والنسخ الاحتياطي المشفر:** تقارير المبيعات، المرتجعات، المصروفات، والأرباح التقديرية، مع إمكانية تصدير واستعادة نسخ احتياطية محلية محمية بكلمة مرور، وتفعيل نسخة يومية خاصة أثناء تسجيل دخول المالك.
+- **واجهة ثنائية اللغة:** دعم كامل للغتين العربية والإنجليزية، مع المظهر الفاتح والداكن.
 
 ---
 
-## 🏗️ Architecture
+## Overview (English)
 
-```
-lib/
-├── app/                    # App shell, router, theme, startup
-│   ├── app.dart            # Root widget with Riverpod
-│   ├── app_startup.dart    # DB seeding, session restore, sync start
-│   ├── router.dart         # GoRouter with animated transitions
-│   ├── shell_screen.dart   # NavigationRail with glassmorphism
-│   └── theme.dart          # Design tokens and ThemeData
-│
-├── core/                   # Shared utilities and constants
-│   ├── constants/          # VAT rate, currency, categories
-│   ├── models/             # Domain models (Product, Order, CartItem)
-│   └── utils/              # PDF generator, PIN hasher, ZATCA TLV, Invoice hasher
-│
-├── data/                   # Data layer
-│   ├── local/              # Drift (SQLite) database, tables, DAOs
-│   ├── remote/             # Supabase API clients (products, orders, cashiers)
-│   └── repositories/       # Business logic orchestration
-│
-├── features/               # Feature modules
-│   ├── auth/               # Login screen, PIN screen, auth provider
-│   ├── checkout/           # Checkout flow, payment methods, success screen
-│   ├── dashboard/          # Metrics dashboard with charts
-│   ├── orders/             # Order history and detail views
-│   ├── pos/                # Main POS screen, cart, product grid
-│   ├── products/           # Product CRUD (owner only)
-│   └── settings/           # Store settings, cashier management, sync
-│
-├── services/               # Application services
-│   ├── connectivity_service.dart    # Network state monitoring
-│   ├── product_image_service.dart   # Image capture, storage, upload
-│   └── sync_service.dart            # Core sync engine (648 lines)
-│
-├── shared/                 # Shared widgets
-│   └── widgets/            # Reusable UI components (sync indicator, barcode scanner)
-│
-└── main.dart               # Entry point
-```
+Algabri POS is an Android register and inventory application for small stores. The device keeps the business ledger in SQLite. The first launch creates a local owner and displays a recovery code. The owner can create cashier accounts, configure tax and receipts, and export encrypted backups. Owners can enable a daily private copy while signed in.
+
+### Daily Use
+
+1. Create the owner account and store the recovery code away from the device.
+2. Add products and stock. Create a cashier account in Settings if needed.
+3. Use the register to scan, search, apply discounts, or suspend a sale.
+4. Record cash, a verified external card payment, or a verified bank transfer. The app stores payment records; payment processing occurs outside the app.
+5. Open an invoice from sales history to share or print it. An owner can record a full return. Android printing requires a compatible print service.
+6. Export a password-protected local backup and keep a copy on separate media. Restoring replaces the workspace after verification and keeps an encrypted safety copy. Local owner credentials remain in place. The format caps each archive at 24 MiB and the combined product images at 9 MiB.
+
+Use the focused barcode search field with keyboard-style scanners that send Enter. Product CSV imports add rows and roll back the whole import if validation fails. Exports use the same headers as the importer and escape cells that spreadsheet software could interpret as formulas.
 
 ---
 
-## 🛠️ Tech Stack
+## Architecture & Data
 
-| Category | Technology | Purpose |
-|----------|-----------|---------|
-| 🎯 **Framework** | Flutter 3.6+ | Cross-platform UI |
-| 📱 **Platform** | Android (tablet, landscape) | Target device |
-| 🗄️ **Local Database** | Drift (SQLite) | Offline-first data persistence |
-| ☁️ **Cloud Backend** | Supabase | Auth, Postgres DB, Storage, Realtime |
-| 🧠 **State Management** | Riverpod | Reactive state with providers |
-| 🧭 **Navigation** | GoRouter | Declarative routing with transitions |
-| 📷 **Barcode Scanner** | mobile_scanner | Camera-based barcode reading |
-| 📄 **PDF Generation** | pdf + printing | Thermal receipt generation |
-| 🔐 **Security** | crypto + flutter_secure_storage | SHA-256 hashing, secure PIN storage |
-| 🖼️ **Image Caching** | cached_network_image | Efficient product image loading |
-| 🌐 **Connectivity** | connectivity_plus | Online/offline detection |
-| 📐 **QR Codes** | qr_flutter | ZATCA QR code rendering |
-| 🆔 **UUID** | uuid | Unique record identifiers |
-| 📅 **Formatting** | intl | Date and currency formatting |
-| 🌍 **Environment** | flutter_dotenv | `.env` configuration management |
+- **UI & State:** Flutter Material 3 screens, Riverpod state management, and GoRouter navigation with local session redirects.
+- **Database:** Drift schema 5 over SQLite. Repositories enforce roles, store invoice snapshots, and commit invoice numbering, items, audit records, and stock changes atomically.
+- **Precision:** Integer minor currency units drive new sale calculations. Legacy `REAL` columns remain readable and are preserved alongside new exact amounts.
+- **Android Integration:** User-selected Android files use the Storage Access Framework. Camera results and product photos stay in the app sandbox. Android system sharing and printing hand data to the service the user selects.
+- **Offline Assets:** Bundled `DejaVu Sans` fonts and on-device `ZXing` barcode recognition are available offline.
+- **Package Isolation:** `com.algabri.pos` installs alongside the original `com.nexuspos.nexus_pos`. Android isolates their private databases. The schema migration preserves legacy records when a compatible legacy database is explicitly provided in the same sandbox. Existing Nexus installations remain the holders of their own data, and the Algabri backup format applies to Algabri workspace data.
+- **Tax & E-Invoicing Note:** Saudi VAT configuration can produce an Arabic or bilingual simplified invoice PDF with the five-field TLV QR for qualifying SAR sales. Consult the applicable ZATCA requirements before using the app to issue tax invoices. Phase 2 onboarding, XML stamping, and submission require additional implementation ([ZATCA e-invoicing guidance](https://zatca.gov.sa/en/E-Invoicing/Introduction/Guidelines/Pages/default.aspx)).
 
 ---
 
-## 🚀 Getting Started
+## Run Locally · التشغيل محلياً
 
-### Prerequisites
+The Android project targets API 36 and supports Android 7.0 (API 24) and higher. This checkout was developed with Flutter 3.50.1, Dart 3.14, JDK 17, AGP 9.3.1, and Gradle 9.5.0. Build dependencies are retrieved during development, and the installed release keeps business operations local.
 
-- **Flutter SDK** 3.6.0 or higher
-- **Android Studio** or **VS Code** with Flutter extension
-- **Android device** or emulator (tablet recommended, landscape mode)
-- **Supabase account** (free tier works perfectly)
-
-### 1️⃣ Clone the Repository
-
-```bash
-git clone https://github.com/YOUR_USERNAME/nexus-pos.git
-cd nexus-pos
-```
-
-### 2️⃣ Set Up Environment Variables
-
-Copy the example environment file and fill in your Supabase credentials:
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` with your Supabase project details:
-
-```env
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=your-anon-key-here
-```
-
-> 💡 **Where to find these?** Go to your [Supabase Dashboard](https://supabase.com/dashboard) → Project Settings → API → Copy the **URL** and **anon/public** key.
-
-### 3️⃣ Set Up Supabase Database
-
-Create the following tables in your Supabase SQL editor:
-
-<details>
-<summary>📋 Click to expand SQL schema</summary>
-
-```sql
--- Products table
-CREATE TABLE products (
-  id UUID PRIMARY KEY,
-  name TEXT NOT NULL,
-  price DOUBLE PRECISION NOT NULL,
-  category TEXT NOT NULL,
-  stock_qty INTEGER DEFAULT 0,
-  barcode TEXT,
-  image_filename TEXT,
-  image_url TEXT,
-  is_deleted BOOLEAN DEFAULT FALSE,
-  created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL
-);
-
--- Orders table
-CREATE TABLE orders (
-  id UUID PRIMARY KEY,
-  invoice_number TEXT NOT NULL,
-  cashier_name TEXT NOT NULL,
-  subtotal DOUBLE PRECISION NOT NULL,
-  tax_amount DOUBLE PRECISION NOT NULL,
-  total DOUBLE PRECISION NOT NULL,
-  payment_method TEXT NOT NULL,
-  amount_received DOUBLE PRECISION,
-  change_amount DOUBLE PRECISION,
-  previous_hash TEXT DEFAULT '0',
-  created_at BIGINT NOT NULL
-);
-
--- Order items table
-CREATE TABLE order_items (
-  id UUID PRIMARY KEY,
-  order_id UUID REFERENCES orders(id) ON DELETE CASCADE,
-  product_id UUID NOT NULL,
-  product_name TEXT NOT NULL,
-  product_price DOUBLE PRECISION NOT NULL,
-  quantity INTEGER NOT NULL,
-  subtotal DOUBLE PRECISION NOT NULL
-);
-
--- Cashier profiles table
-CREATE TABLE cashier_profiles (
-  id UUID PRIMARY KEY,
-  name TEXT NOT NULL,
-  pin_hash TEXT NOT NULL,
-  pin_salt TEXT NOT NULL,
-  is_active BOOLEAN DEFAULT TRUE,
-  created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL
-);
-
--- Enable RLS on all tables
-ALTER TABLE products ENABLE ROW LEVEL SECURITY;
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
-ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE cashier_profiles ENABLE ROW LEVEL SECURITY;
-
--- Create a public storage bucket for product images
-INSERT INTO storage.buckets (id, name, public) VALUES ('product-images', 'product-images', true);
-```
-
-</details>
-
-### 4️⃣ Install Dependencies
-
-```bash
+```sh
+flutter doctor -v
 flutter pub get
-```
-
-### 5️⃣ Generate Drift Code (if needed)
-
-```bash
-dart run build_runner build --delete-conflicting-outputs
-```
-
-### 6️⃣ Run the App
-
-```bash
-flutter run
-```
-
-### 7️⃣ Build Release APK
-
-```bash
-flutter build apk --release
-```
-
-The APK will be at: `build/app/outputs/flutter-apk/app-release.apk`
-
----
-
-## 🔒 Security
-
-| Aspect | Implementation |
-|--------|---------------|
-| 🔑 **PIN Storage** | SHA-256 hash with random 16-byte salt — plain PINs are never stored |
-| 🌐 **API Keys** | Supabase anon key (client-side, public by design) loaded from `.env` |
-| 🛡️ **Data Protection** | Row Level Security (RLS) on Supabase tables |
-| 📵 **Backup** | `android:allowBackup="false"` prevents data extraction |
-| 🔗 **Invoice Integrity** | SHA-256 hash chain — each invoice references the previous hash |
-| 🚫 **No Secrets in Code** | All credentials loaded via `flutter_dotenv` from `.env` (gitignored) |
-
----
-
-## 🎨 Design Philosophy
-
-Nexus POS follows a **premium, glassmorphism-inspired design language**:
-
-- 🎯 **Curated color palette** — Primary Blue (`#1A56DB`), Accent Green (`#059669`), Warning Amber, Error Red
-- 🪟 **Glassmorphism** — frosted glass effects on nav rail, cards, and overlays
-- ✨ **Micro-animations** — smooth page transitions, scale-on-tap buttons, fade-in lists, staggered item animations
-- 📱 **Landscape-first** — designed for tablet use with split-panel layouts (65/35 POS, 55/45 checkout)
-- 🎭 **Haptic feedback** — light impact on add-to-cart, heavy impact on errors, medium on PIN success
-- 🧭 **Intuitive navigation** — animated NavigationRail with active state indicators
-
----
-
-## 🗂️ Project Structure
-
-```
-nexus-pos/
-├── 📁 android/          # Android platform config
-├── 📁 assets/           # App logo
-├── 📁 lib/              # Dart source code (75 files)
-├── 📁 test/             # Test stubs
-├── 📄 .env.example      # Environment template
-├── 📄 .gitignore        # Ignores .env, build/, etc.
-├── 📄 pubspec.yaml      # Dependencies & Flutter config
-└── 📄 README.md         # You are here!
+dart run build_runner build
+flutter analyze
+flutter test
+flutter run -d <android-device-id>
 ```
 
 ---
 
-## 📱 Offline-First Architecture
+## Documentation · الوثائق والتقارير
 
-```
-┌─────────────────────────────────────────────────────┐
-│                    Flutter App                        │
-│  ┌──────────┐  ┌──────────┐  ┌──────────────────┐   │
-│  │   UI      │  │ Riverpod │  │   Repositories   │   │
-│  │ Features  │→ │ Providers│→ │   (Business       │   │
-│  │           │  │          │  │    Logic)         │   │
-│  └──────────┘  └──────────┘  └───────┬──────────┘   │
-│                                       │               │
-│                          ┌───────────┴──────────┐    │
-│                          ▼                      ▼    │
-│                   ┌────────────┐        ┌──────────┐ │
-│                   │  Drift DB  │        │  Sync    │ │
-│                   │  (SQLite)  │        │  Queue   │ │
-│                   │  ══════════│        │  ════════│ │
-│                   │  Products  │        │  Pending │ │
-│                   │  Orders    │◄──────▶│  Entries │ │
-│                   │  Cashiers  │        │          │ │
-│                   │  Settings  │        │          │ │
-│                   └────────────┘        └────┬─────┘ │
-│                                              │       │
-└──────────────────────────────────────────────┼───────┘
-                                               │
-                              ☁️ When Online ☁️  │
-                                               ▼
-                                    ┌──────────────────┐
-                                    │    Supabase       │
-                                    │    ═══════════    │
-                                    │  🔐 Auth          │
-                                    │  🗄️ PostgreSQL    │
-                                    │  📦 Storage       │
-                                    └──────────────────┘
-```
-
-**How sync works:**
-1. Every local mutation (create product, place order, etc.) creates a **sync queue entry**
-2. The **SyncService** watches the queue and processes entries when online
-3. On each sync cycle, it also **pulls** remote changes (products, cashiers, orders)
-4. **Last-Write-Wins** strategy resolves conflicts using `updated_at` timestamps
-5. Failed entries are retried up to 5 times with exponential backoff
+- [Delivery Report](DELIVERY_REPORT.md)
+- [Security Audit](SECURITY_AUDIT.md)
+- [Test Report](TEST_REPORT.md)
+- [Offline Verification](OFFLINE_VERIFICATION.md)
+- [Release Checklist](RELEASE_CHECKLIST.md)
+- [Privacy Policy](PRIVACY_POLICY.md)
+- [Google Play Listing (AR)](GOOGLE_PLAY_LISTING_AR.md) · [Google Play Listing (EN)](GOOGLE_PLAY_LISTING_EN.md)
 
 ---
 
-## 🤝 Contributing
+## Credits & License · الحقوق والترخيص
 
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is open source and available under the [MIT License](LICENSE).
-
----
-
-<p align="center">
-  <strong>Built with ❤️ using Flutter</strong>
-</p>
-
-<p align="center">
-  <sub>Designed for Saudi retail • Offline-first • ZATCA compliant</sub>
-</p>
+Based on Nexus POS by Mohammed Hussein Saleh Ba Abbad. Original MIT terms remain in [LICENSE](LICENSE). Bundled assets and dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

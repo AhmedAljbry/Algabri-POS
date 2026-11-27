@@ -7,10 +7,12 @@ class Product {
   final String? barcode;
   final String name;
   final double price;
+  final double cost;
+  final int minimumStock;
+  final String? sku;
   final String category;
   final int stockQty;
   final String? imageFilename;
-  final String? imageUrl;
   final bool isDeleted;
 
   const Product({
@@ -18,10 +20,12 @@ class Product {
     this.barcode,
     required this.name,
     required this.price,
+    this.cost = 0,
+    this.minimumStock = 4,
+    this.sku,
     required this.category,
     required this.stockQty,
     this.imageFilename,
-    this.imageUrl,
     this.isDeleted = false,
   });
 
@@ -29,17 +33,19 @@ class Product {
   bool get isOutOfStock => stockQty <= 0;
 
   /// Whether the product has low stock (1-4 remaining).
-  bool get isLowStock => stockQty > 0 && stockQty < 5;
+  bool get isLowStock => stockQty > 0 && stockQty <= minimumStock;
 
   Product copyWith({
     String? id,
     String? barcode,
     String? name,
     double? price,
+    double? cost,
+    int? minimumStock,
+    String? sku,
     String? category,
     int? stockQty,
     String? imageFilename,
-    String? imageUrl,
     bool? isDeleted,
   }) {
     return Product(
@@ -47,10 +53,12 @@ class Product {
       barcode: barcode ?? this.barcode,
       name: name ?? this.name,
       price: price ?? this.price,
+      cost: cost ?? this.cost,
+      minimumStock: minimumStock ?? this.minimumStock,
+      sku: sku ?? this.sku,
       category: category ?? this.category,
       stockQty: stockQty ?? this.stockQty,
       imageFilename: imageFilename ?? this.imageFilename,
-      imageUrl: imageUrl ?? this.imageUrl,
       isDeleted: isDeleted ?? this.isDeleted,
     );
   }

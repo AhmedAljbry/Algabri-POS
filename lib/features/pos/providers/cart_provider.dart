@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/models/sale_totals.dart';
 import '../../../core/models/cart_item_model.dart';
 import '../../../core/models/product_model.dart';
 
@@ -30,9 +30,7 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
 
   /// Returns false if stock limit would be exceeded.
   bool incrementItem(String productId) {
-    final item = state.firstWhere(
-      (item) => item.product.id == productId,
-    );
+    final item = state.firstWhere((item) => item.product.id == productId);
     if (item.quantity >= item.product.stockQty) {
       return false;
     }
@@ -51,41 +49,44 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   }
 
   void decrementItem(String productId) {
-    final item = state.firstWhere(
-      (item) => item.product.id == productId,
-    );
+    final item = state.firstWhere((item) => item.product.id == productId);
     if (item.quantity <= 1) {
       removeItem(productId);
     } else {
       state = state.map((item) {
         if (item.product.id == productId) {
-          return item.copyWith(quantity: item.quantity - 1);
+          final quantity = item.quantity - 1;
+          final maximum = toMinor(item.product.price) * quantity;
+          return item.copyWith(
+            quantity: quantity,
+            discountMinor: item.discountMinor.clamp(0, maximum),
+          );
         }
         return item;
       }).toList();
     }
   }
 
+  void discountItem(String id, int minor) {
+    state = [
+      for (final line in state)
+        line.product.id == id ? line.copyWith(discountMinor: minor) : line,
+    ];
+  }
+
+  void restore(List<CartItem> items) => state = List.of(items);
+
   void clear() {
     state = [];
   }
 
-  double get subtotal =>
-      state.fold(0.0, (sum, item) => sum + item.subtotal);
-
-  double get taxAmount =>
-      double.parse((subtotal * VAT_RATE).toStringAsFixed(2));
-
-  double get total =>
-      double.parse((subtotal + taxAmount).toStringAsFixed(2));
-
   bool get isEmpty => state.isEmpty;
 
-  int get itemCount =>
-      state.fold(0, (sum, item) => sum + item.quantity);
+  int get itemCount => state.fold(0, (sum, item) => sum + item.quantity);
 }
 
-final cartProvider =
-    StateNotifierProvider<CartNotifier, List<CartItem>>((ref) {
+final cartProvider = StateNotifierProvider<CartNotifier, List<CartItem>>((ref) {
   return CartNotifier();
 });
+
+final activeDraftProvider = StateProvider<String?>((ref) => null);

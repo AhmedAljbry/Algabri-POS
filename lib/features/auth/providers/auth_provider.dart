@@ -1,126 +1,80 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/local_session.dart';
 import '../../../data/local/database_provider.dart';
-import '../../../data/remote/supabase_config.dart';
 import '../../../data/repositories/auth_repository.dart';
+import '../../pos/providers/cart_provider.dart';
+import '../../checkout/providers/checkout_provider.dart';
 
 class AuthState {
-  final String? currentCashierName;
-  final bool isAuthenticated;
-  final String? role; // 'owner', 'cashier', or null
-  final String? supabaseUserId;
+  const AuthState([this.identity]);
 
-  const AuthState({
-    this.currentCashierName,
-    this.isAuthenticated = false,
-    this.role,
-    this.supabaseUserId,
-  });
-
-  AuthState copyWith({
-    String? currentCashierName,
-    bool? isAuthenticated,
-    String? role,
-    String? supabaseUserId,
-  }) {
-    return AuthState(
-      currentCashierName: currentCashierName ?? this.currentCashierName,
-      isAuthenticated: isAuthenticated ?? this.isAuthenticated,
-      role: role ?? this.role,
-      supabaseUserId: supabaseUserId ?? this.supabaseUserId,
-    );
-  }
+  final LocalIdentity? identity;
+  bool get isAuthenticated => identity != null;
+  String? get currentCashierName => identity?.name;
+  String? get role => identity?.role.name;
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  final Ref _ref;
-  final AuthRepository _authRepository;
+  AuthNotifier(this._repository, this._session, this._clearCart)
+    : super(const AuthState());
 
-  AuthNotifier(this._ref, this._authRepository)
-      : super(const AuthState());
+  final AuthRepository _repository;
+  final LocalSession _session;
+  final void Function() _clearCart;
+  Timer? _expiration;
+  bool _signingIn = false;
 
-  Future<bool> signInWithEmail(String email, String password) async {
-    if (!SupabaseConfig.isConfigured) return false;
+  Future<bool> signInOwner(String password) =>
+      _signIn(() => _repository.signInOwner(password));
 
+  Future<bool> verifyPin(String name, String pin) =>
+      _signIn(() => _repository.signInCashier(name, pin));
+
+  Future<bool> _signIn(Future<LocalIdentity?> Function() signIn) async {
+    if (_signingIn || state.isAuthenticated) return false;
+    _signingIn = true;
     try {
-      final response = await SupabaseConfig.client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
-      if (response.user != null) {
-        final syncService = _ref.read(syncServiceProvider);
-        if (syncService != null) {
-          await syncService.start();
-          await syncService.syncAll();
-        }
-        state = AuthState(
-          currentCashierName: email.split('@').first,
-          isAuthenticated: true,
-          role: 'owner',
-          supabaseUserId: response.user!.id,
-        );
-        return true;
-      }
-      return false;
-    } catch (_) {
-      return false;
+      final identity = await signIn();
+      if (identity == null) return false;
+      _expiration?.cancel();
+      _expiration = Timer(LocalSession.lifetime, logout);
+      state = AuthState(identity);
+      return true;
+    } finally {
+      _signingIn = false;
     }
-  }
-
-  Future<bool> signUpWithEmail(String email, String password) async {
-    if (!SupabaseConfig.isConfigured) return false;
-
-    try {
-      final response = await SupabaseConfig.client.auth.signUp(
-        email: email,
-        password: password,
-      );
-      return response.user != null;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> verifyPin(String name, String pin) async {
-    final verified = await _authRepository.verifyPin(name, pin);
-    if (verified) {
-      final syncService = _ref.read(syncServiceProvider);
-      if (syncService != null) {
-        await syncService.start();
-        await syncService.syncAll();
-      }
-      state = AuthState(
-        currentCashierName: name,
-        isAuthenticated: true,
-        role: 'cashier',
-        supabaseUserId: null,
-      );
-    }
-    return verified;
   }
 
   void logout() {
-    if (SupabaseConfig.isConfigured) {
-      SupabaseConfig.client.auth.signOut();
-    }
+    _expiration?.cancel();
+    _session.end();
+    _clearCart();
     state = const AuthState();
   }
 
-  /// Restores auth state from an existing Supabase session (e.g. on app restart).
-  void restoreSession(String userId) {
-    state = AuthState(
-      currentCashierName: 'Owner',
-      isAuthenticated: true,
-      role: 'owner',
-      supabaseUserId: userId,
-    );
+  @override
+  void dispose() {
+    _expiration?.cancel();
+    _session.end();
+    super.dispose();
   }
-
-  String get currentCashierName =>
-      state.currentCashierName ?? 'Unknown';
 }
 
-final authProvider =
-    StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref, ref.read(authRepositoryProvider));
+final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
+  return AuthNotifier(
+    ref.watch(authRepositoryProvider),
+    ref.watch(localSessionProvider),
+    () {
+      ref.read(cartProvider.notifier).clear();
+      ref.read(activeDraftProvider.notifier).state = null;
+      ref.invalidate(checkoutProvider);
+    },
+  );
+});
+
+final ownerConfiguredProvider = FutureProvider<bool>((ref) {
+  return ref.watch(authRepositoryProvider).hasOwner();
 });

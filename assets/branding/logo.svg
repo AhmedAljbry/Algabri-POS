@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Algabri POS">
+  <rect x="0" y="0" width="256" height="256" rx="50" fill="#0F172A" />
+  <polygon points="58,170 109,66 137,66 161,115 143,132 123,90 85,170" fill="#FFFFFF" />
+  <polygon points="94,142 123,142 134,164 85,164" fill="#FFFFFF" />
+  <polygon points="115,135 132,119 148,136 179,105 195,121 147,170" fill="#34D399" />
+  <polygon points="165,77 203,77 203,96 178,96" fill="#34D399" />
+  <circle cx="101" cy="188" r="9" fill="#FFFFFF" />
+  <circle cx="162" cy="188" r="9" fill="#34D399" />
+</svg>

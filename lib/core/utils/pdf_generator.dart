@@ -1,260 +1,190 @@
-import 'dart:typed_data';
-
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:qr_flutter/qr_flutter.dart';
-import 'dart:ui' as ui;
 
 import '../models/order_model.dart';
-import './zatca_tlv.dart';
+import '../models/sale_totals.dart';
+import 'zatca_tlv.dart';
 
-/// Generates an in-memory PDF receipt in 58mm thermal style.
 class PdfGenerator {
-  const PdfGenerator._();
-
-  /// Builds a PDF receipt for [order] using the given store settings.
-  ///
-  /// - [storeName]    — from settings (required)
-  /// - [storeAddress] — from settings (optional; omitted if empty)
-  /// - [vatNumber]    — from settings (optional; shown if non-empty)
-  ///
-  /// Returns raw PDF bytes ready for [Printing.sharePdf].
   static Future<Uint8List> generate({
     required Order order,
     required String storeName,
     String storeAddress = '',
     String vatNumber = '',
+    int width = 58,
+    String language = 'en',
+    String? refundReference,
   }) async {
-    final pdf = pw.Document();
-
-    // Format helpers
-    final currencyFmt = NumberFormat('#,##0.00', 'en_US');
-    final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
-    final dateStr = dateFmt.format(order.createdAt.toLocal());
-    final vatPct = (order.taxAmount / order.subtotal * 100)
-        .clamp(0, 100)
-        .toStringAsFixed(0);
-
-    // ZATCA QR payload
-    final qrData = ZatcaTlv.toBase64(
-      sellerName: storeName,
-      vatNumber: vatNumber,
-      timestamp: order.createdAt.toUtc().toIso8601String(),
-      total: order.total.toStringAsFixed(2),
-      vatAmount: order.taxAmount.toStringAsFixed(2),
+    final issuer = order.issuer;
+    final name = issuer?.name ?? storeName;
+    final address = issuer?.address ?? storeAddress;
+    final vat = issuer?.vatNumber ?? vatNumber;
+    final currency = issuer?.currency ?? 'SAR';
+    final validVat =
+        currency == 'SAR' && RegExp(r'^3[0-9]{13}3$').hasMatch(vat);
+    final arabic = language == 'ar' || validVat;
+    String tr(String en, String ar) => language == 'ar'
+        ? ar
+        : validVat
+        ? '$ar / $en'
+        : en;
+    final type = refundReference != null
+        ? tr('Return record', 'سجل مرتجع')
+        : validVat
+        ? tr('Simplified tax invoice', 'فاتورة ضريبية مبسطة')
+        : tr('Sales receipt', 'إيصال بيع');
+    final regular = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/DejaVuSans.ttf'),
     );
-
-    // Render QR to image bytes for PDF embedding
-    final qrImageBytes = await _renderQrToBytes(qrData);
-
-    final pw.MemoryImage? qrImage =
-        qrImageBytes != null ? pw.MemoryImage(qrImageBytes) : null;
-
+    final bold = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/DejaVuSans-Bold.ttf'),
+    );
+    final pdf = pw.Document(
+      title: '${refundReference ?? order.invoiceNumber} | Algabri POS',
+      author: name,
+      creator: 'Algabri POS',
+    );
+    String money(double amount) => '${amount.toStringAsFixed(2)} $currency';
+    final logo = pw.MemoryImage(
+      (await rootBundle.load('assets/branding/logo.png')).buffer.asUint8List(),
+    );
+    final qr = validVat && currency == 'SAR' && refundReference == null
+        ? ZatcaTlv.toBase64(
+            sellerName: name,
+            vatNumber: vat,
+            timestamp: order.createdAt.toUtc().toIso8601String(),
+            total: order.total.toStringAsFixed(2),
+            vatAmount: order.taxAmount.toStringAsFixed(2),
+          )
+        : null;
+    final direction = arabic ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    pw.Widget row(String label, String value, {bool rtlValue = false}) =>
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(vertical: 2),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Expanded(child: pw.Text(label)),
+              pw.SizedBox(width: 5),
+              pw.Text(
+                value,
+                textDirection: rtlValue
+                    ? pw.TextDirection.rtl
+                    : pw.TextDirection.ltr,
+              ),
+            ],
+          ),
+        );
     pdf.addPage(
       pw.Page(
         pageTheme: pw.PageTheme(
           pageFormat: PdfPageFormat(
-            58 * PdfPageFormat.mm,
+            (width == 80 ? 80 : 58) * PdfPageFormat.mm,
             double.infinity,
             marginAll: 4 * PdfPageFormat.mm,
           ),
+          theme: pw.ThemeData.withFont(base: regular, bold: bold),
         ),
-        build: (ctx) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            // Store header
-            pw.Text(
-              storeName,
-              style: pw.TextStyle(
-                fontSize: 11,
-                fontWeight: pw.FontWeight.bold,
-              ),
-              textAlign: pw.TextAlign.center,
-            ),
-            if (storeAddress.isNotEmpty) ...[
-              pw.SizedBox(height: 2),
-              pw.Text(
-                storeAddress,
-                style: const pw.TextStyle(fontSize: 8),
-                textAlign: pw.TextAlign.center,
-              ),
-            ],
-            if (vatNumber.isNotEmpty) ...[
-              pw.SizedBox(height: 2),
-              pw.Text(
-                'VAT: $vatNumber',
-                style: const pw.TextStyle(fontSize: 8),
-                textAlign: pw.TextAlign.center,
-              ),
-            ],
-
-            pw.SizedBox(height: 6),
-            _divider(),
-
-            // Invoice metadata
-            _row('Invoice', order.invoiceNumber, fontSize: 8),
-            _row('Date', dateStr, fontSize: 8),
-            _row('Cashier', order.cashierName, fontSize: 8),
-            _row('Payment',
-                order.paymentMethod == 'cash' ? 'Cash' : 'Card (Simulated)',
-                fontSize: 8),
-
-            _divider(),
-
-            // Line items header
-            pw.Row(
+        build: (context) => pw.Directionality(
+          textDirection: direction,
+          child: pw.DefaultTextStyle(
+            style: pw.TextStyle(font: regular, fontBold: bold, fontSize: 8),
+            child: pw.Column(
               children: [
-                pw.Expanded(
-                    flex: 5,
-                    child: pw.Text('Item',
-                        style: pw.TextStyle(
-                            fontSize: 8, fontWeight: pw.FontWeight.bold))),
-                pw.SizedBox(width: 4),
-                pw.Text('Qty',
-                    style: pw.TextStyle(
-                        fontSize: 8, fontWeight: pw.FontWeight.bold)),
-                pw.SizedBox(width: 4),
-                pw.Expanded(
-                  flex: 3,
-                  child: pw.Text('Total',
-                      textAlign: pw.TextAlign.right,
-                      style: pw.TextStyle(
-                          fontSize: 8, fontWeight: pw.FontWeight.bold)),
-                ),
-              ],
-            ),
-            _thinDivider(),
-
-            // Line items
-            ...order.items.map((item) => pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(vertical: 1),
-                  child: pw.Row(
-                    children: [
-                      pw.Expanded(
-                        flex: 5,
-                        child: pw.Text(item.productName,
-                            style: const pw.TextStyle(fontSize: 8)),
-                      ),
-                      pw.SizedBox(width: 4),
-                      pw.Text('${item.quantity}',
-                          style: const pw.TextStyle(fontSize: 8)),
-                      pw.SizedBox(width: 4),
-                      pw.Expanded(
-                        flex: 3,
-                        child: pw.Text(
-                            'SAR ${currencyFmt.format(item.subtotal)}',
-                            textAlign: pw.TextAlign.right,
-                            style: const pw.TextStyle(fontSize: 8)),
-                      ),
-                    ],
-                  ),
-                )),
-
-            _divider(),
-
-            // Totals
-            _row('Subtotal', 'SAR ${currencyFmt.format(order.subtotal)}',
-                fontSize: 8),
-            _row('VAT ($vatPct%)', 'SAR ${currencyFmt.format(order.taxAmount)}',
-                fontSize: 8),
-            pw.SizedBox(height: 2),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('TOTAL',
-                    style: pw.TextStyle(
-                        fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                pw.Text('SAR ${currencyFmt.format(order.total)}',
-                    style: pw.TextStyle(
-                        fontSize: 10, fontWeight: pw.FontWeight.bold)),
-              ],
-            ),
-
-            if (order.amountReceived != null) ...[
-              pw.SizedBox(height: 2),
-              _row('Cash Received',
-                  'SAR ${currencyFmt.format(order.amountReceived!)}',
-                  fontSize: 8),
-              _row('Change',
-                  'SAR ${currencyFmt.format(order.changeAmount ?? 0)}',
-                  fontSize: 8),
-            ],
-
-            _divider(),
-
-            // ZATCA QR
-            if (qrImage != null) ...[
-              pw.SizedBox(height: 4),
-              pw.Center(
-                child: pw.Text('ZATCA QR',
-                    style: const pw.TextStyle(fontSize: 7)),
-              ),
-              pw.SizedBox(height: 4),
-              pw.Center(
-                child: pw.Image(qrImage, width: 80, height: 80),
-              ),
-              pw.SizedBox(height: 4),
-            ],
-
-            _divider(),
-
-            pw.SizedBox(height: 4),
-            pw.Center(
-              child: pw.Text('Thank you!',
+                pw.Image(logo, width: 28),
+                pw.SizedBox(height: 5),
+                pw.Text(
+                  name,
                   style: pw.TextStyle(
-                      fontSize: 9, fontStyle: pw.FontStyle.italic)),
+                    fontSize: 12,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                  textAlign: pw.TextAlign.center,
+                ),
+                if (address.isNotEmpty)
+                  pw.Text(address, textAlign: pw.TextAlign.center),
+                if (vat.isNotEmpty) row(tr('VAT number', 'الرقم الضريبي'), vat),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  type,
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
+                row(tr('Invoice', 'الفاتورة'), order.invoiceNumber),
+                if (refundReference != null)
+                  row(tr('Return', 'المرتجع'), refundReference),
+                row(
+                  tr('Date', 'التاريخ'),
+                  DateFormat('yyyy-MM-dd HH:mm').format(order.createdAt),
+                ),
+                pw.Divider(),
+                for (final item in order.items) ...[
+                  row(
+                    '${item.quantity} × ${item.productName}',
+                    money(item.subtotal),
+                  ),
+                  row(tr('Unit price', 'سعر الوحدة'), money(item.productPrice)),
+                  if (toMinor(item.productPrice) * item.quantity >
+                      toMinor(item.subtotal))
+                    row(
+                      tr('Item discount', 'خصم الصنف'),
+                      money(
+                        fromMinor(
+                          toMinor(item.productPrice) * item.quantity -
+                              toMinor(item.subtotal),
+                        ),
+                      ),
+                    ),
+                ],
+                pw.Divider(),
+                if ((issuer?.discountMinor ?? 0) > 0)
+                  row(
+                    tr('Invoice discount', 'خصم الفاتورة'),
+                    money(fromMinor(issuer!.discountMinor)),
+                  ),
+                row(tr('Subtotal', 'المجموع الفرعي'), money(order.subtotal)),
+                row(tr('VAT', 'الضريبة'), money(order.taxAmount)),
+                row(tr('Total', 'الإجمالي'), money(order.total)),
+                row(
+                  tr('Payment', 'الدفع'),
+                  paymentLabel(order.paymentMethod, arabic: arabic),
+                  rtlValue: arabic,
+                ),
+                if (order.amountReceived != null)
+                  row(
+                    tr('Cash received', 'المبلغ المستلم'),
+                    money(order.amountReceived!),
+                  ),
+                if (order.changeAmount != null)
+                  row(tr('Change', 'الباقي'), money(order.changeAmount!)),
+                if (qr != null) ...[
+                  pw.SizedBox(height: 7),
+                  pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    drawText: false,
+                    data: qr,
+                    width: 72,
+                    height: 72,
+                  ),
+                ],
+                pw.SizedBox(height: 8),
+                pw.Text(tr('Algabri POS', 'الجبري لنقاط البيع')),
+              ],
             ),
-            pw.SizedBox(height: 2),
-            pw.Center(
-              child: pw.Text('Powered by Nexus POS',
-                  style: const pw.TextStyle(fontSize: 7)),
-            ),
-          ],
+          ),
         ),
       ),
     );
-
     return pdf.save();
   }
 
-  static pw.Widget _divider() => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 3),
-        child: pw.Divider(height: 1, thickness: 0.5),
-      );
-
-  static pw.Widget _thinDivider() => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 2),
-        child: pw.Divider(height: 0.5, thickness: 0.3),
-      );
-
-  static pw.Widget _row(String label, String value,
-      {double fontSize = 9}) {
-    return pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      children: [
-        pw.Text(label, style: pw.TextStyle(fontSize: fontSize)),
-        pw.Text(value, style: pw.TextStyle(fontSize: fontSize)),
-      ],
-    );
-  }
-
-  /// Renders a QR barcode to raw PNG bytes via dart:ui for embedding in PDF.
-  static Future<Uint8List?> _renderQrToBytes(String data) async {
-    try {
-      final qrPainter = QrPainter(
-        data: data,
-        version: QrVersions.auto,
-        errorCorrectionLevel: QrErrorCorrectLevel.M,
-        color: const ui.Color(0xFF000000),
-      );
-      const size = 200.0;
-      final image = await qrPainter.toImage(size);
-      final byteData =
-          await image.toByteData(format: ui.ImageByteFormat.png);
-      return byteData?.buffer.asUint8List();
-    } catch (_) {
-      return null;
-    }
-  }
+  static String paymentLabel(String payment, {bool arabic = false}) =>
+      switch (payment) {
+        'cash' => arabic ? 'نقدي' : 'Cash',
+        'card_external' => arabic ? 'بطاقة خارجية' : 'External card',
+        'bank_transfer' => arabic ? 'تحويل بنكي' : 'Bank transfer',
+        'card_simulated' => arabic ? 'محاكاة قديمة' : 'Legacy simulation',
+        _ => payment,
+      };
 }
