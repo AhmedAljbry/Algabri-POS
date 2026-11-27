@@ -18,12 +18,17 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier(this._repository, this._session, this._clearCart)
-    : super(const AuthState());
+  AuthNotifier(
+    this._repository,
+    this._session,
+    this._clearCart,
+    this._onOwnerSignIn,
+  ) : super(const AuthState());
 
   final AuthRepository _repository;
   final LocalSession _session;
   final void Function() _clearCart;
+  final Future<void> Function() _onOwnerSignIn;
   Timer? _expiration;
   bool _signingIn = false;
 
@@ -39,6 +44,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final identity = await signIn();
       if (identity == null) return false;
+      if (identity.isOwner) {
+        await _onOwnerSignIn();
+      }
       _expiration?.cancel();
       _expiration = Timer(LocalSession.lifetime, logout);
       state = AuthState(identity);
@@ -71,6 +79,13 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
       ref.read(cartProvider.notifier).clear();
       ref.read(activeDraftProvider.notifier).state = null;
       ref.invalidate(checkoutProvider);
+    },
+    () async {
+      final seeded = await ref.read(demoDataServiceProvider).seedIfNeeded();
+      if (seeded) {
+        ref.invalidate(demoActiveProvider);
+        ref.invalidate(categoriesProvider);
+      }
     },
   );
 });

@@ -6,6 +6,7 @@ import '../../../app/appearance.dart';
 import '../../../data/local/database.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../shared/widgets/demo_banner.dart';
 import '../../../shared/widgets/field_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
 
@@ -333,6 +334,20 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ],
+          if (owner && (ref.watch(demoActiveProvider).valueOrNull ?? false))
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_outlined),
+              title: Text(tr('Delete demo data', 'حذف بيانات المثال')),
+              subtitle: Text(
+                tr(
+                  'Remove sample pharmacy products and operations permanently',
+                  'حذف منتجات وعمليات الصيدلية التجريبية نهائياً',
+                ),
+              ),
+              onTap: _working
+                  ? null
+                  : () => confirmAndClearDemoData(context, ref),
+            ),
           const AppearanceControls(),
           AboutListTile(
             icon: const Icon(Icons.info_outline),

@@ -8,6 +8,7 @@ import '../../../core/models/product_model.dart';
 import '../../../core/models/sale_totals.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../shared/widgets/barcode_scanner_dialog.dart';
+import '../../../shared/widgets/demo_banner.dart';
 import '../../../shared/widgets/local_product_image.dart';
 import '../../checkout/providers/checkout_provider.dart';
 import '../providers/cart_provider.dart';
@@ -189,6 +190,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final quantity = cart.fold<int>(0, (sum, item) => sum + item.quantity);
     final catalog = Column(
       children: [
+        const DemoBanner(),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Row(

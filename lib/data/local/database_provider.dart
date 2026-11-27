@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/local_session.dart';
+import '../../services/demo_data_service.dart';
+import '../../services/product_image_service.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/business_repository.dart';
 import '../repositories/order_repository.dart';
@@ -57,4 +59,17 @@ final businessRepositoryProvider = Provider<BusinessRepository>(
 
 final categoriesProvider = FutureProvider.autoDispose<List<String>>(
   (ref) => ref.watch(businessRepositoryProvider).categories(),
+);
+
+final demoDataServiceProvider = Provider<DemoDataService>(
+  (ref) => DemoDataService(
+    ref.watch(databaseProvider),
+    ref.watch(localSessionProvider),
+    ref.watch(settingsRepositoryProvider),
+    ref.watch(productImageServiceProvider),
+  ),
+);
+
+final demoActiveProvider = FutureProvider<bool>(
+  (ref) => ref.watch(demoDataServiceProvider).isDemoActive(),
 );

@@ -7,6 +7,7 @@ import '../../../core/models/sale_totals.dart';
 import '../../../core/utils/csv_file.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../services/local_documents.dart';
+import '../../../shared/widgets/demo_banner.dart';
 import '../../../shared/widgets/local_product_image.dart';
 import '../../pos/providers/product_provider.dart';
 import 'product_form_screen.dart';
@@ -180,6 +181,7 @@ class _ProductListState extends ConsumerState<ProductListScreen> {
       ),
       body: Column(
         children: [
+          const DemoBanner(),
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(

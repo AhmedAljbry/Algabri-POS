@@ -61,6 +61,7 @@ flutter:
   assets:
     - assets/branding/logo.png
     - assets/branding/logo_white.png
+    - assets/demo/pharmacy/
     - assets/fonts/DejaVuSans.ttf
     - assets/fonts/DejaVuSans-Bold.ttf
     - assets/fonts/LICENSE
