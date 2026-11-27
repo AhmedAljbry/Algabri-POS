@@ -194,6 +194,8 @@ flutter build appbundle --release
 
 ## 📄 Credits & License
 
+Developed by **Eng. Ahmed Algabri** (`تطوير: م. أحمد الجبري`).
+
 Based on **Nexus POS** by Mohammed Hussein Saleh Ba Abbad. Original MIT terms are preserved in [LICENSE](LICENSE), and bundled fonts/libraries are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 <p align="center">
