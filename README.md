@@ -64,7 +64,7 @@ Every sale, stock movement, invoice number, and audit log entry is committed **a
 ### 📦 Products & Inventory (Owner Only)
 - **Full Catalog Management:** Categories, SKU, barcode, cost price, selling price, minimum stock alerts, archiving, restocking, and stock adjustments.
 - **Local Image Sandbox:** Product photos are captured/picked via Android's Storage Access Framework and stored strictly inside the app's private directory.
-- **Safe CSV Import & Export:** Atomic rollback if any row fails validation, plus formula-injection escaping on exports.
+- **Safe CSV Import & Export:** Atomic rollback if any row fails validation, plus formula-injection escaping on exports. A ready-to-import sample catalog is provided at [`examples/sample_products.csv`](examples/sample_products.csv).
 
 ### 📊 Business, Reports & Encrypted Backups
 - **Reports & Expenses:** Date-filtered sales summaries, net sales, returns, expenses, estimated profit, customer purchase history, and data exports.
